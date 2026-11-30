@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.2 Beta (время сборки: 2026-11-30 08:15:52 MSK)
+
+Сборка из [`ab0a49c`](https://github.com/jameszeroX/XKeen/commit/ab0a49cd67b02f00714ec55e798ea045ca0cde0c).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/f1c86da242b7645103026e51293d5a5e3e1ef98c/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`d8be5fd...ab0a49c`](https://github.com/jameszeroX/XKeen/compare/d8be5fdca044f6b5800748dd7fa41ffac3c938f8...ab0a49cd67b02f00714ec55e798ea045ca0cde0c).
+
+###### Коммиты
+
+- Add configurable backups_dir setting ([`ab0a49c`](https://github.com/jameszeroX/XKeen/commit/ab0a49cd67b02f00714ec55e798ea045ca0cde0c)) — jameszeroX
+
+---
+
 #### XKeen 2.2 Beta (время сборки: 2026-11-28 11:05:22 MSK)
 
 Сборка из [`6db5582`](https://github.com/jameszeroX/XKeen/commit/6db55828aae29671482fccfdc97b33f69ab41517).
