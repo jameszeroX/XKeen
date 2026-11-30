@@ -2,6 +2,7 @@
 backup_configs_mihomo() {
     backup_filename="${current_datetime}_configs_mihomo"
     backup_configs_dir="$backups_dir/$backup_filename"
+    backups_dir_warn
     mkdir -p "$backups_dir" || return 1
     backup_tmp_dir=$(mktemp -d "$backups_dir/.backup-XXXXXX") || return 1
 

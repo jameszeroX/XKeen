@@ -66,6 +66,7 @@ cp() {
     command cp "$@"
 }
 choice_backup_xkeen() { return 1; }
+backups_dir_warn() { :; }
 
 cp "$initd_file" "$work/original_initd"
 cp "$old_start_file" "$work/original_legacy"

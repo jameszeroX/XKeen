@@ -6,6 +6,7 @@ backup_xkeen() {
 
     backup_filename="${current_datetime}_xkeen_v${xkeen_current_version}"
     backup_dir="${backups_dir}/${backup_filename}"
+    backups_dir_warn
     mkdir -p "$backups_dir" || return 1
     backup_tmp_dir=$(mktemp -d "$backups_dir/.backup-XXXXXX") || return 1
 

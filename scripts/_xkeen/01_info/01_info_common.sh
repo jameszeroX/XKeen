@@ -2,7 +2,6 @@
 init_directories() {
     mkdir -p "$xray_log_dir" || { echo "Ошибка: Не удалось создать директорию $xray_log_dir"; exit 1; }
     mkdir -p "$initd_dir" || { echo "Ошибка: Не удалось создать директорию $initd_dir"; exit 1; }
-    mkdir -p "$backups_dir" || { echo "Ошибка: Не удалось создать директорию $backups_dir"; exit 1; }
     mkdir -p "$install_dir" || { echo "Ошибка: Не удалось создать директорию $install_dir"; exit 1; }
     mkdir -p "$cron_dir" || { echo "Ошибка: Не удалось создать директорию $cron_dir"; exit 1; }
     touch "$xray_access_log" || { echo "Ошибка: Не удалось создать файл $xray_access_log"; exit 1; }
@@ -431,6 +430,90 @@ retries_download_settings() {
     fi
 }
 retries_download_settings
+
+# Пользовательская директория резервных копий (.xkeen.backups_dir в xkeen.json).
+# Значение по умолчанию — $backups_dir из 01_info_variable.sh (/opt/backups).
+# Допустимые формы:
+#   "backups_dir": "my_backups"          -> /opt/my_backups
+#   "backups_dir": "/mnt/usb/backups"    -> абсолютный путь как есть
+# Разрешены только символы A-Z a-z 0-9 . _ - /, сегменты "." и ".." запрещены.
+# Системные каталоги (/opt/etc, /opt/sbin, /opt/tmp и т.п.), каталоги самого
+# XKeen и пути короче двух уровней отклоняются: delete_all удаляет эту
+# директорию через rm -rf. При любой ошибке используется значение по умолчанию.
+backups_dir_settings() {
+    local _bd_value _bd_path _bd_protected _bd_bad=""
+    backups_dir_invalid=""
+
+    [ -f "$xkeen_config" ] || return 0
+    command -v jq >/dev/null 2>&1 || return 0
+
+    _bd_value=$(printf '%s' "$_xkeen_json_clean" | jq -r '
+        if (.xkeen.backups_dir | type) == "string" then .xkeen.backups_dir else empty end
+    ' 2>/dev/null)
+    [ -n "$_bd_value" ] || return 0
+
+    case "$_bd_value" in
+        *[!A-Za-z0-9._/-]*) _bd_bad="содержит недопустимые символы" ;;
+    esac
+
+    if [ -z "$_bd_bad" ]; then
+        case "$_bd_value" in
+            /*) _bd_path="$_bd_value" ;;
+            *)  _bd_path="/opt/$_bd_value" ;;
+        esac
+        # Убираем повторные и завершающие слэши
+        _bd_path=$(printf '%s' "$_bd_path" | sed 's#//*#/#g; s#/$##')
+
+        case "/$_bd_path/" in
+            */../*|*/./*) _bd_bad="содержит сегменты '.' или '..'" ;;
+        esac
+    fi
+
+    if [ -z "$_bd_bad" ]; then
+        case "${_bd_path#/}" in
+            */*) ;;
+            *) _bd_bad="слишком короткий путь" ;;
+        esac
+    fi
+
+    if [ -z "$_bd_bad" ]; then
+        for _bd_protected in /opt/bin /opt/sbin /opt/etc /opt/lib /opt/var /opt/tmp \
+            /opt/share /opt/root /opt/home /opt/usr /opt/libexec /opt/include /opt/mnt \
+            "$install_dir" "$xkeen_dir" "$xkeen_cfg" "$tmp_dir" "$log_dir" "$initd_dir" \
+            "$geo_dir" "$cron_dir" "$mihomo_conf_dir" "$xray_conf_dir" "$register_dir"; do
+            if [ "$_bd_path" = "$_bd_protected" ]; then
+                _bd_bad="совпадает с системным каталогом"
+                break
+            fi
+        done
+        case "$_bd_path/" in
+            "$xkeen_dir"/*) _bd_bad="находится внутри каталога скриптов XKeen" ;;
+        esac
+    fi
+
+    if [ -n "$_bd_bad" ]; then
+        backups_dir_invalid="$_bd_bad"
+        return 0
+    fi
+
+    backups_dir="$_bd_path"
+}
+
+backups_dir_warn() {
+    [ -n "$backups_dir_invalid" ] || return 0
+    XKEEN_BACKUPS_DIR_PENDING=1
+    export XKEEN_BACKUPS_DIR_PENDING
+    return 0
+}
+
+backups_dir_warn_flush() {
+    [ -n "$XKEEN_BACKUPS_DIR_PENDING" ] || return 0
+    unset XKEEN_BACKUPS_DIR_PENDING
+    [ -n "$backups_dir_invalid" ] || return 0
+    printf "\n  ${yellow}Предупреждение${reset}: параметр ${light_blue}backups_dir${reset} в ${yellow}xkeen.json${reset} отклонён (%s), резервные копии сохранены в ${yellow}%s${reset}\n" "$backups_dir_invalid" "$backups_dir" >&2
+    return 0
+}
+backups_dir_settings
 
 # Функция извлечения rci-токена
 get_rci_token() {

@@ -215,6 +215,9 @@ esac
 # -toff действует только в этом процессе и его потомках: пользователь без
 # root больше не может отключить curl timeouts общим файлом в /tmp.
 trap 'exit 1' INT TERM
+# Предупреждение об отклонённом backups_dir выводится в самом конце,
+# после всех очисток экрана (на ранних exit — через EXIT-ловушку)
+trap 'backups_dir_warn_flush' EXIT
 
 xkeen_info() {
     # Проверяем версию XKeen
@@ -1977,4 +1980,6 @@ while [ $# -gt 0 ]; do
     shift
 done
 
+# Явный вызов: EXIT-ловушку могут сбросить вложенные функции (GeoIPSET)
+backups_dir_warn_flush
 exit "$xkeen_rc"

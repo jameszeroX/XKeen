@@ -238,6 +238,7 @@ sb_ensure_api() {
     esac
 
     local bkp
+    backups_dir_warn
     mkdir -p "$backups_dir" || return 1
     bkp=$(mktemp -d "$backups_dir/xray-configs-sb-XXXXXX") || return 1
     cp -p "$xray_conf_dir"/*.json "$bkp"/ 2>/dev/null || return 1

@@ -92,6 +92,8 @@ register_xkeen_initd() {
     # Переменные `ipv4_exclude` и `ipv6_exclude` исключены из миграции при обновлении XKeen
     # В них указаны служебные подсети, для пользовательских предусмотрен файл ip_exclude.lst
     variables_to_extract="name_client name_policy name_policy_full table_id table_mark allow_noisp dscp_enable dscp_force_proxy dscp_force_proxy_tag dscp_exclude dscp_proxy ipv4_proxy ipv6_proxy proxy_dns proxy_router nfqws_mark pbr_strict start_verbose start_attempts init_delay check_fd arm64_fd other_fd delay_fd ipv6_support extended_msg backup aghfix custom_mark"
+    source_main_file=""
+    source_start_file=""
     source_main_backup=""
     source_start_backup=""
     # Временный файл в $initd_dir: mv в конце — атомарный rename на одном
@@ -99,29 +101,31 @@ register_xkeen_initd() {
     initd_tmp_file="${initd_file}.tmp.$$"
 
     if [ -f "$initd_file" ]; then
-        source_main_backup="${backups_dir}/${current_datetime}_$(basename "$initd_file")"
-        source_main_backup=$(create_initd_backup "$initd_file" "$source_main_backup") || {
-            echo "Ошибка: Не удалось сохранить предыдущий init-скрипт $initd_file" >&2
-            exit 1
-        }
+        source_main_file="$initd_file"
     elif [ -f "$pre_initd_file" ]; then
-        source_main_backup="${backups_dir}/${current_datetime}_$(basename "$pre_initd_file")"
-        source_main_backup=$(create_initd_backup "$pre_initd_file" "$source_main_backup") || {
-            echo "Ошибка: Не удалось сохранить предыдущий init-скрипт $pre_initd_file" >&2
-            exit 1
-        }
+        source_main_file="$pre_initd_file"
     elif [ -f "$old_initd_file" ] || [ -f "$old_start_file" ]; then
-        if [ -f "$old_initd_file" ]; then
-            source_main_backup="${backups_dir}/${current_datetime}_$(basename "$old_initd_file")"
-            source_main_backup=$(create_initd_backup "$old_initd_file" "$source_main_backup") || {
-                echo "Ошибка: Не удалось сохранить предыдущий init-скрипт $old_initd_file" >&2
+        [ -f "$old_initd_file" ] && source_main_file="$old_initd_file"
+        [ -f "$old_start_file" ] && source_start_file="$old_start_file"
+    fi
+
+    make_initd_backup=true
+    if [ -n "$source_main_file" ] && choice_backup_xkeen "$source_main_file"; then
+        make_initd_backup=false
+    fi
+    if [ "$make_initd_backup" = true ]; then
+        backups_dir_warn
+        if [ -n "$source_main_file" ]; then
+            source_main_backup="${backups_dir}/${current_datetime}_$(basename "$source_main_file")"
+            source_main_backup=$(create_initd_backup "$source_main_file" "$source_main_backup") || {
+                echo "Ошибка: Не удалось сохранить предыдущий init-скрипт $source_main_file" >&2
                 exit 1
             }
         fi
-        if [ -f "$old_start_file" ]; then
-            source_start_backup="${backups_dir}/${current_datetime}_$(basename "$old_start_file")"
-            source_start_backup=$(create_initd_backup "$old_start_file" "$source_start_backup") || {
-                echo "Ошибка: Не удалось сохранить предыдущий init-скрипт $old_start_file" >&2
+        if [ -n "$source_start_file" ]; then
+            source_start_backup="${backups_dir}/${current_datetime}_$(basename "$source_start_file")"
+            source_start_backup=$(create_initd_backup "$source_start_file" "$source_start_backup") || {
+                echo "Ошибка: Не удалось сохранить предыдущий init-скрипт $source_start_file" >&2
                 exit 1
             }
         fi
@@ -129,18 +133,18 @@ register_xkeen_initd() {
 
     cp "$script_file" "$initd_tmp_file" || { rm -f "$initd_tmp_file"; exit 1; }
 
-    if [ -n "$source_main_backup" ] || [ -n "$source_start_backup" ]; then
+    if [ -n "$source_main_file" ] || [ -n "$source_start_file" ]; then
         autostart_val=""
         start_delay_val=""
 
-        if [ -n "$source_start_backup" ] && [ -f "$source_start_backup" ]; then
-            autostart_val=$(grep '^autostart=' "$source_start_backup" | head -n 1 | cut -d'=' -f2)
-            start_delay_val=$(grep '^start_delay=' "$source_start_backup" | head -n 1 | cut -d'=' -f2)
+        if [ -n "$source_start_file" ] && [ -f "$source_start_file" ]; then
+            autostart_val=$(grep '^autostart=' "$source_start_file" | head -n 1 | cut -d'=' -f2)
+            start_delay_val=$(grep '^start_delay=' "$source_start_file" | head -n 1 | cut -d'=' -f2)
         fi
 
-        if [ -n "$source_main_backup" ] && [ -f "$source_main_backup" ]; then
-            [ -z "$autostart_val" ] && autostart_val=$(grep '^start_auto=' "$source_main_backup" | head -n 1 | cut -d'=' -f2)
-            [ -z "$start_delay_val" ] && start_delay_val=$(grep '^start_delay=' "$source_main_backup" | head -n 1 | cut -d'=' -f2)
+        if [ -n "$source_main_file" ] && [ -f "$source_main_file" ]; then
+            [ -z "$autostart_val" ] && autostart_val=$(grep '^start_auto=' "$source_main_file" | head -n 1 | cut -d'=' -f2)
+            [ -z "$start_delay_val" ] && start_delay_val=$(grep '^start_delay=' "$source_main_file" | head -n 1 | cut -d'=' -f2)
         fi
 
         if [ -n "$autostart_val" ]; then
@@ -150,9 +154,9 @@ register_xkeen_initd() {
              sed -i "s|^start_delay=.*|start_delay=$start_delay_val|" "$initd_tmp_file"
         fi
 
-        if [ -n "$source_main_backup" ] && [ -f "$source_main_backup" ]; then
+        if [ -n "$source_main_file" ] && [ -f "$source_main_file" ]; then
             for var in $variables_to_extract; do
-                value=$(grep -m1 "^${var}=" "$source_main_backup") || continue
+                value=$(grep -m1 "^${var}=" "$source_main_file") || continue
                 escaped_value=$(printf '%s\n' "$value" | sed 's:[&#/]:\\&:g')
                 position=$(grep -n "^${var}=" "$initd_tmp_file" | head -n 1 | cut -d: -f1)
                 [ -n "$position" ] && sed -i "${position}s#.*#${escaped_value}#" "$initd_tmp_file"
@@ -163,9 +167,6 @@ register_xkeen_initd() {
     chmod +x "$initd_tmp_file"
     mv -f "$initd_tmp_file" "$initd_file" || { rm -f "$initd_tmp_file"; exit 1; }
 
-    if choice_backup_xkeen; then
-        rm -f "$source_main_backup" "$source_start_backup"
-    fi
     # Пропущенный $ ломал очистку легаси S99xkeenstart при апгрейде с 1.x
     rm -f "$old_initd_file" "$old_start_file" "$pre_initd_file"
 }
