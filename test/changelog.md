@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.2 Beta (время сборки: 2026-11-30 08:31:49 MSK)
+
+Сборка из [`caae001`](https://github.com/jameszeroX/XKeen/commit/caae001a3751776d304204d03c54bfe69213b7f3).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/cdb48a320dbf45bfbace1f02e5342fd5ecc24091/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`f1c86da...caae001`](https://github.com/jameszeroX/XKeen/compare/f1c86da242b7645103026e51293d5a5e3e1ef98c...caae001a3751776d304204d03c54bfe69213b7f3).
+
+###### Коммиты
+
+- Add optional init script arg to backup check ([`caae001`](https://github.com/jameszeroX/XKeen/commit/caae001a3751776d304204d03c54bfe69213b7f3)) — jameszeroX
+
+---
+
 #### XKeen 2.2 Beta (время сборки: 2026-11-30 08:15:52 MSK)
 
 Сборка из [`ab0a49c`](https://github.com/jameszeroX/XKeen/commit/ab0a49cd67b02f00714ec55e798ea045ca0cde0c).
