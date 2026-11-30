@@ -174,9 +174,14 @@ change_ipv6_support() {
     fi
 }
 
+# Возвращает 0, если резервное копирование отключено (backup=off).
+# Необязательный аргумент — init-скрипт, в котором искать параметр
+# (по умолчанию текущий $initd_file).
 choice_backup_xkeen() {
-    [ -f "$initd_file" ] || return 1
-    backup_value=$(awk -F= '/^[[:space:]]*backup[[:space:]]*=/ { gsub(/"| /,"",$2); print tolower($2); exit }' "$initd_file")
+    _cb_file="${1:-$initd_file}"
+    [ -f "$_cb_file" ] || return 1
+    backup_value=$(awk -F= '/^[[:space:]]*backup[[:space:]]*=/ { gsub(/"| /,"",$2); print tolower($2); exit }' "$_cb_file")
+    unset _cb_file
     [ "$backup_value" = "off" ]
 }
 
