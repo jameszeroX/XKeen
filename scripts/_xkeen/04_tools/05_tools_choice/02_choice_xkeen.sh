@@ -50,7 +50,7 @@ change_channel_xkeen() {
             unset choice_build
         fi
     elif [ "$choice_build" = "Dev" ]; then
-        sed -i 's/xkeen_build="Stable"/xkeen_build="Dev"/' $xkeen_var_file
+        sed -i 's/xkeen_build="Stable"/xkeen_build="Dev"/' "$xkeen_var_file"
         if grep -q '^xkeen_build="Dev"$' "$xkeen_var_file"; then
             echo -e "  Канал получения обновлений ${yellow}XKeen${reset} переключен на ${green}ветку разработки${reset}"
         else

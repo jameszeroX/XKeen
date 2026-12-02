@@ -150,7 +150,7 @@ _xkeen_secure_rundir() {
     fi
     if [ -d "$d" ]; then
         set -- $(ls -ldn "$d" 2>/dev/null)
-        mode="$1"
+        mode="${1%[.+]}"
         owner="$3"
         if [ "$owner" != "0" ] || [ "$mode" != "drwx------" ]; then
             rm -rf "$d" 2>/dev/null
@@ -2509,7 +2509,7 @@ _xkeen_secure_rundir() {
     if [ -e "$d" ] && [ ! -d "$d" ]; then rm -f "$d" 2>/dev/null; fi
     if [ -d "$d" ]; then
         set -- $(ls -ldn "$d" 2>/dev/null)
-        if [ "$3" = "0" ] && [ "$1" = "drwx------" ]; then
+        if [ "$3" = "0" ] && [ "${1%[.+]}" = "drwx------" ]; then
             printf '%s' "$d"
             return 0
         fi
@@ -4739,7 +4739,7 @@ case "$1" in
         ;;
     restart)
         _rs_fail=0
-        if [ "$killswitch" = "on" ] && proxy_status && [ -f "$file_netfilter_hook" ]; then
+        if [ "$killswitch" = "on" ] && [ -f "$file_netfilter_hook" ]; then
             _rs_mode=$(grep '^mode_proxy=' "$file_netfilter_hook" | awk -F"=" '{print $2}' | tr -d "'" 2>/dev/null)
             if [ -n "$_rs_mode" ] && [ "$_rs_mode" != "Other" ]; then
                 get_ipver_support

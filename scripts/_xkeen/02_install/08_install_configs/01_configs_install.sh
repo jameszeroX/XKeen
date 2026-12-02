@@ -42,13 +42,17 @@ core_conf_test() {
 
     case "$core" in
         "xray")
-            export XRAY_LOCATION_CONFDIR="$xray_conf_dir"
-            export XRAY_LOCATION_ASSET="$geo_dir"
-            "$path" -format=json -test
+            (
+                export XRAY_LOCATION_CONFDIR="$xray_conf_dir"
+                export XRAY_LOCATION_ASSET="$geo_dir"
+                "$path" -format=json -test
+            )
             ;;
         "mihomo")
-            export CLASH_HOME_DIR="$mihomo_conf_dir"
-            "$path" -t
+            (
+                export CLASH_HOME_DIR="$mihomo_conf_dir"
+                "$path" -t
+            )
             ;;
     esac
 }

@@ -59,9 +59,9 @@ choice_add_proxy_cores() {
 choice_xray_core() {  
     command -v xray >/dev/null 2>&1 || { echo -e "  ${red}Ошибка${reset}: Ядро Xray не установлено. Выполните установку командой ${yellow}xkeen -ux${reset}"; exit 1; }
     if [ -f "$initd_file" ]; then
-        if grep -q 'name_client="xray"' $initd_file; then
+        if grep -q 'name_client="xray"' "$initd_file"; then
             echo -e " Смена ядра ${red}не выполнена${reset}. Устройство уже работает на ядре ${yellow}Xray${reset}"
-        elif [ -f "$install_dir/xray" ] && grep -q 'name_client="mihomo"' $initd_file; then
+        elif [ -f "$install_dir/xray" ] && grep -q 'name_client="mihomo"' "$initd_file"; then
             # pidof-гейт намеренно: вызывать $initd_file stop безусловно здесь бессмысленно —
             # proxy_stop() (04_register_init.sh, ветка `if ! proxy_status`) сам содержит
             # идентичный pidof-гейт вокруг clean_firewall и для уже мёртвого mihomo его всё равно
@@ -114,9 +114,9 @@ choice_mihomo_core() {
     command -v mihomo >/dev/null 2>&1 || { echo -e "  ${red}Ошибка${reset}: Ядро Mihomo не установлено. Выполните установку командой ${yellow}xkeen -um${reset}"; exit 1; }
     command -v yq >/dev/null 2>&1 || { echo -e "  ${red}Ошибка${reset}: не установлен парсер конфигурационных файлов Mihomo - ${yellow}Yq${reset}"; exit 1; }
     if [ -f "$initd_file" ]; then
-        if grep -q 'name_client="mihomo"' $initd_file; then
+        if grep -q 'name_client="mihomo"' "$initd_file"; then
             echo -e " Смена ядра ${red}не выполнена${reset}. Устройство уже работает на ядре ${yellow}Mihomo${reset}"
-        elif [ -f "$install_dir/mihomo" ] && [ -f "$install_dir/yq" ] && grep -q 'name_client="xray"' $initd_file; then
+        elif [ -f "$install_dir/mihomo" ] && [ -f "$install_dir/yq" ] && grep -q 'name_client="xray"' "$initd_file"; then
             # pidof-гейт намеренно: вызывать $initd_file stop безусловно здесь бессмысленно —
             # proxy_stop() (04_register_init.sh, ветка `if ! proxy_status`) сам содержит
             # идентичный pidof-гейт вокруг clean_firewall и для уже мёртвого xray его всё равно

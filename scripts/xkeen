@@ -250,6 +250,13 @@ xkeen_set_info() {
 # Проверяем запущен ли прокси-клиент
 is_proxy_running() { pidof xray >/dev/null 2>&1 || pidof mihomo >/dev/null 2>&1; }
 
+# Остановка прокси перед удалением ядра ($1 = xray|mihomo)
+stop_proxy_if_core_active() {
+    [ -f "$initd_file" ] || return 0
+    grep -q "name_client=\"$1\"" "$initd_file" || return 0
+    "$initd_file" stop >/dev/null 2>&1
+}
+
 # Запуск без аргументов эквивалентен -h: показываем справку вместо тихого выхода
 if [ $# -eq 0 ]; then
     smart_clear
@@ -1214,7 +1221,7 @@ while [ $# -gt 0 ]; do
             command -v xray >/dev/null 2>&1 || { echo -e "  Xray ${red}не установлен${reset}"; exit 1; }
             echo -e "  Удаление ${yellow}Xray${reset}"
 
-            "$initd_file" stop >/dev/null 2>&1
+            stop_proxy_if_core_active xray
             opkg remove xray_s
             rm -f "$install_dir/xray"
 
@@ -1238,7 +1245,7 @@ while [ $# -gt 0 ]; do
             command -v mihomo >/dev/null 2>&1 || { echo -e "  Mihomo ${red}не установлен${reset}"; exit 1; }
             echo -e "  Удаление ${yellow}Mihomo${reset}"
 
-            "$initd_file" stop >/dev/null 2>&1
+            stop_proxy_if_core_active mihomo
             opkg remove mihomo_s
             opkg remove yq_s
             rm -f "$install_dir/mihomo" "$install_dir/yq"

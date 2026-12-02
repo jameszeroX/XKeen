@@ -17,7 +17,7 @@ _xkeen_secure_rundir() {
     fi
     if [ -d "$d" ]; then
         set -- $(ls -ldn "$d" 2>/dev/null)
-        mode="$1"
+        mode="${1%[.+]}"
         owner="$3"
         if [ "$owner" != "0" ] || [ "$mode" != "drwx------" ]; then
             rm -rf "$d" 2>/dev/null
