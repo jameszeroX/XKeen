@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.2 Beta (время сборки: 2026-12-02 07:54:29 MSK)
+
+Сборка из [`e29d069`](https://github.com/jameszeroX/XKeen/commit/e29d069a9883450c8ab1432b823e961f2c107bed).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/86c741edfc305419a6b0a41cbce7aafd13a86af7/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`cdb48a3...e29d069`](https://github.com/jameszeroX/XKeen/compare/cdb48a320dbf45bfbace1f02e5342fd5ecc24091...e29d069a9883450c8ab1432b823e961f2c107bed).
+
+###### Коммиты
+
+- Improve core removal logic, and drop a redundant `proxy_status` check in the restart path #321 ([`e29d069`](https://github.com/jameszeroX/XKeen/commit/e29d069a9883450c8ab1432b823e961f2c107bed)) — jameszeroX
+
+---
+
 #### XKeen 2.2 Beta (время сборки: 2026-11-30 08:31:49 MSK)
 
 Сборка из [`caae001`](https://github.com/jameszeroX/XKeen/commit/caae001a3751776d304204d03c54bfe69213b7f3).
