@@ -78,17 +78,17 @@ proxy_status() { [ "$status_running" = true ]; }
 printf "mode_proxy='Hybrid'\n" > "$file_netfilter_hook"
 name_client=xray; core_title=Xray
 out=$(cmd_status); rc=$?
-contains 'status names XKeen, mode and core' "$out" 'XKeen запущен в режиме Hybrid (ядро Xray)'
+contains 'status names XKeen, mode and core' "$out" 'XKeen запущен в режиме Hybrid на ядре Xray'
 check 'status of a running XKeen returns success' "$rc" 0
 
 printf "mode_proxy='TProxy'\n" > "$file_netfilter_hook"
 name_client=mihomo; core_title=Mihomo
 out=$(cmd_status)
-contains 'status shows Mihomo with a capital letter' "$out" 'XKeen запущен в режиме TProxy (ядро Mihomo)'
+contains 'status shows Mihomo with a capital letter' "$out" 'XKeen запущен в режиме TProxy на ядре Mihomo'
 
 rm -f "$file_netfilter_hook"
 out=$(cmd_status)
-contains 'status falls back to the Other mode' "$out" 'в режиме Other (ядро Mihomo)'
+contains 'status falls back to the Other mode' "$out" 'в режиме Other на ядре Mihomo'
 
 status_running=false
 out=$(cmd_status); rc=$?
