@@ -102,7 +102,7 @@ start_verbose="on"
 start_attempts=10
 start_auto="on"
 start_delay=20
-init_delay=0
+init_delay=10
 
 # Контроль файловых дескрипторов
 check_fd="off"
@@ -262,7 +262,7 @@ cmd_status() {
             mode_proxy=$(grep '^mode_proxy=' "$file_netfilter_hook" | awk -F"=" '{print $2}' | tr -d "'" 2>/dev/null)
         fi
         [ -z "$mode_proxy" ] && mode_proxy="Other"
-        echo -e "  ${yellow}XKeen${reset} ${green}запущен${reset} в режиме ${light_blue}$mode_proxy${reset} (ядро ${yellow}$core_title${reset})"
+        echo -e "  ${yellow}XKeen${reset} ${green}запущен${reset} в режиме ${light_blue}$mode_proxy${reset} на ядре ${yellow}$core_title${reset}"
         return 0
     fi
     echo -e "  ${yellow}XKeen${reset} ${red}не запущен${reset}"
@@ -4445,7 +4445,7 @@ proxy_start() {
             if [ "$start_manual" = "on" ]; then
                 log_error_terminal "Не удалось запустить ${yellow}XKeen${reset}, так как он уже запущен"
             else
-                log_router "notice" "XKeen успешно запущен в режиме $mode_proxy"
+                log_router "notice" "XKeen успешно запущен в режиме $mode_proxy на ядре $core_title"
                 _release_coldstart_guard
             fi
         else
@@ -4535,7 +4535,7 @@ proxy_start() {
                     load_user_ipset
                     keep_killswitch="off"
                     if disable_killswitch; then
-                        echo -e "  ${yellow}XKeen${reset} ${green}запущен${reset} в режиме ${light_blue}${mode_proxy}${reset} (ядро ${yellow}$core_title${reset})"
+                        echo -e "  ${yellow}XKeen${reset} ${green}запущен${reset} в режиме ${light_blue}${mode_proxy}${reset} на ядре ${yellow}$core_title${reset}"
                     else
                         echo -e "  ${yellow}XKeen${reset} запущен, но не удалось подтвердить отключение Kill-switch; часть трафика может оставаться заблокированной" >&2
                     fi
@@ -4568,7 +4568,7 @@ proxy_start() {
                         fi
                     fi
                     [ "$mode_proxy" = "Other" ] && echo -e "  Функция прозрачного прокси ${red}не активна${reset}. Направляйте соединения на ${yellow}${core_title}${reset} вручную"
-                    log_router "notice" "XKeen успешно запущен в режиме $mode_proxy"
+                    log_router "notice" "XKeen успешно запущен в режиме $mode_proxy на ядре $core_title"
                     _release_coldstart_guard
                     if [ "$check_fd" = "on" ]; then
                         cleanup_fd_monitor
@@ -4750,7 +4750,7 @@ case "$1" in
                     _rs_fail=1
                     _cmd_rc=1
                     log_router "err" "Перезапуск отменён: не удалось установить hold kill-switch"
-                    printf '%s\n' "  ${red}Перезапуск отменён${reset}: действующее ядро проксирования оставлено запущенным, поскольку hold kill-switch не установлен."
+                    printf '%s\n' "  ${red}Перезапуск отменён${reset}: действующее ядро проксирования оставлено запущенным, поскольку hold kill-switch не установлен"
                 fi
             fi
         fi
@@ -4771,7 +4771,7 @@ case "$1" in
         _set_coldstart_pid "$$"
         # Гарантированная задержка перед попыткой запуска прокси-клиента
         if [ -n "$init_delay" ] && [ "$init_delay" -gt 0 ] 2>/dev/null; then
-            log_router "notice" "Ожидание перед проверкой готовности к запуску XKeen (${init_delay} сек...)"
+            log_router "notice" "Ожидание готовности роутера (${init_delay} сек...)"
             sleep "$init_delay"
         fi
         # Re-spawn в чистый S05xkeen: sh-функции (wait_for_ready) не
