@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.2 Beta (время сборки: 2026-12-03 08:05:54 MSK)
+
+Сборка из [`368af73`](https://github.com/jameszeroX/XKeen/commit/368af7358b594a42b11cc05132b0f1b088da12e2).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/e4b0cf3103dc5262ed66b32aaf730b01c01fe13a/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`86c741e...368af73`](https://github.com/jameszeroX/XKeen/compare/86c741edfc305419a6b0a41cbce7aafd13a86af7...368af7358b594a42b11cc05132b0f1b088da12e2).
+
+###### Коммиты
+
+- Отложенный запуск XKeen при холодном старте роутера ([`368af73`](https://github.com/jameszeroX/XKeen/commit/368af7358b594a42b11cc05132b0f1b088da12e2)) — jameszeroX
+
+---
+
 #### XKeen 2.2 Beta (время сборки: 2026-12-02 07:54:29 MSK)
 
 Сборка из [`e29d069`](https://github.com/jameszeroX/XKeen/commit/e29d069a9883450c8ab1432b823e961f2c107bed).
