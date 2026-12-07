@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.2 Beta (время сборки: 2026-12-07 16:04:10 MSK)
+
+Сборка из [`533eb43`](https://github.com/jameszeroX/XKeen/commit/533eb438745fc7f6c308767e7d19556e0f264583).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/29b7ec0578e6bacc0851f920438de80dff964bd9/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`26dd3fd...533eb43`](https://github.com/jameszeroX/XKeen/compare/26dd3fd52c00ec50dadb152639a033dd2235536e...533eb438745fc7f6c308767e7d19556e0f264583).
+
+###### Коммиты
+
+- Fix rundir variable name in init register script ([`533eb43`](https://github.com/jameszeroX/XKeen/commit/533eb438745fc7f6c308767e7d19556e0f264583)) — jameszeroX
+
+---
+
 #### XKeen 2.2 Beta (время сборки: 2026-12-07 08:23:36 MSK)
 
 Сборка из [`cb2a7ae`](https://github.com/jameszeroX/XKeen/commit/cb2a7ae0726c20b604ec722355ec136598bd49e6).
