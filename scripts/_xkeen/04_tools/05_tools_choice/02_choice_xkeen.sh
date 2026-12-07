@@ -237,12 +237,17 @@ choice_autostart_xkeen() {
 }
 
 choice_redownload_xkeen() {
-    if choice_menu \
+    redownload_xkeen=""
+    choice_menu \
         "Выберите вариант переустановки ${yellow}XKeen${reset}" \
         "Загрузить дистрибутив XKeen из интернета" \
-        "Локальная переустановка XKeen"; then
-        redownload_xkeen="yes"
-    fi
+        "Локальная переустановка XKeen" \
+        "Отмена"
+    case $? in
+        0) redownload_xkeen="yes" ;;
+        2) redownload_xkeen="" ;;
+        *) exit 0 ;;
+    esac
 }
 
 choice_remove() {

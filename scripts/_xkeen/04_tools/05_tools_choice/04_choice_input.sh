@@ -124,14 +124,21 @@ toggle_param() {
 
 choice_menu() {
     title="$1"
-    option_yes="$2"
-    option_no="$3"
+    option_one="$2"
+    if [ "$#" -ge 4 ]; then
+        option_two="$3"
+        option_zero="$4"
+    else
+        option_two=""
+        option_zero="$3"
+    fi
 
     echo
     [ -n "$title" ] && echo -e "  $title"
     echo
-    echo "     1. $option_yes"
-    echo "     0. $option_no"
+    echo "     1. $option_one"
+    [ -n "$option_two" ] && echo "     2. $option_two"
+    echo "     0. $option_zero"
     echo
 
     while true; do
@@ -141,6 +148,8 @@ choice_menu() {
         read -r -p "  Ваш выбор: " choice || choice=0
         case "$choice" in
             1) return 0 ;;
+            2) if [ -n "$option_two" ]; then return 2; fi
+               echo -e "  ${red}Некорректный ввод${reset}" ;;
             0) return 1 ;;
             *) echo -e "  ${red}Некорректный ввод${reset}" ;;
         esac
