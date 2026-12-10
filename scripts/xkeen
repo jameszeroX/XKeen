@@ -1176,6 +1176,7 @@ while [ $# -gt 0 ]; do
             was_running=false
             is_proxy_running && was_running=true
 
+            echo
             echo -e "  Создание файла автозапуска ${yellow}XKeen${reset}"
             sleep 1
 
