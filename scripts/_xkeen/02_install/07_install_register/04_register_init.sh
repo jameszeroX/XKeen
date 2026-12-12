@@ -2811,6 +2811,15 @@ if proxy_status; then
         eval "_rules=\${$_rules_var}"
         [ -z "$_rules" ] && return 0
 
+        # В Hybrid пересборка nat может понадобиться при целых правилах TProxy.
+        local _recover_udp_family=""
+        if [ "$_table" = "$table_tproxy" ] && ! _xkeen_table_intact "$_family" "$_table"; then
+            case "$_family" in
+                iptables) _recover_udp_family=ipv4 ;;
+                ip6tables) _recover_udp_family=ipv6 ;;
+            esac
+        fi
+
         # Удаляем устаревшие xkeen-tagged правила из built-in/system chain'ов
         # (PREROUTING, OUTPUT, _NDM_HOTSPOT_DNSREDIR), правила из самой $name_chain
         # игнорируются - там ":chain -" в blob их сам flush'ит.
@@ -2871,14 +2880,22 @@ if proxy_status; then
             usleep $((200000 * _attempt)) 2>/dev/null || sleep "$_attempt"
             _attempt=$((_attempt + 1))
         done
+        if [ -n "$_recover_udp_family" ]; then
+            _xkeen_udp_conntrack_families="$_xkeen_udp_conntrack_families $_recover_udp_family"
+        fi
         return 0
     }
 
+    # Порядок: сначала mangle (TPROXY, UDP — самая чувствительная к паузе часть:
+    # потоки игр/голоса), затем nat (REDIRECT, TCP). Применение nat (iptables-save,
+    # awk, restore) не должно задерживать восстановление mangle: пока цепочки
+    # нет, пакеты установленных UDP-потоков уходят мимо TPROXY.
     _xkeen_apply() {
-        [ "$iptables_supported" = "true" ] && _xkeen_apply_table iptables nat _xkeen_v4_nat_rules || true
+        _xkeen_udp_conntrack_families=""
         [ "$iptables_supported" = "true" ] && _xkeen_apply_table iptables mangle _xkeen_v4_mangle_rules || true
-        [ "$ip6tables_supported" = "true" ] && _xkeen_apply_table ip6tables nat _xkeen_v6_nat_rules || true
         [ "$ip6tables_supported" = "true" ] && _xkeen_apply_table ip6tables mangle _xkeen_v6_mangle_rules || true
+        [ "$iptables_supported" = "true" ] && _xkeen_apply_table iptables nat _xkeen_v4_nat_rules || true
+        [ "$ip6tables_supported" = "true" ] && _xkeen_apply_table ip6tables nat _xkeen_v6_nat_rules || true
     }
 
     # Пока NDM держит цепочки снесёнными, пакет установленного UDP-потока
@@ -2889,11 +2906,15 @@ if proxy_status; then
     # TPROXY-потоки помечены в conntrack меткой $table_mark (CONNMARK --save-mark
     # в xkeen-цепочке), поэтому удаляем записи именно по ней: NAT-нутые
     # DIRECT-потоки (метки NDM) и собственные потоки роутера (mark 0) не
-    # затрагиваются. Только UDP: для TCP это привело бы к RST.
+    # затрагиваются. Сбрасываем только UDP и только для семейств, у которых
+    # отсутствовавшие правила TProxy успешно восстановлены.
     _xkeen_flush_udp_conntrack() {
-        case "$mode_proxy" in TProxy|Hybrid) ;; *) return 0 ;; esac
+        [ -n "$_xkeen_udp_conntrack_families" ] || return 0
         command -v conntrack >/dev/null 2>&1 || return 0
-        conntrack -D -p udp -m "$(( table_mark ))" >/dev/null 2>&1
+        local _ct_family
+        for _ct_family in $_xkeen_udp_conntrack_families; do
+            conntrack -D -f "$_ct_family" -p udp -m "$(( table_mark ))" >/dev/null 2>&1 || true
+        done
     }
 
     # Одно правило-исключение для подсети.
@@ -3458,14 +3479,19 @@ USER_POLICIES_EOF
     [ -n "$port_redirect" ] && [ "$table_redirect" != "$table_tproxy" ] && \
         _xkeen_hook_tables="$_xkeen_hook_tables $table_redirect"
 
+    _xkeen_table_intact() {
+        [ "$("$1" -w -t "$2" -S "$name_chain" 2>/dev/null | wc -l)" -gt 1 ] || return 1
+        "$1" -w -t "$2" -S PREROUTING 2>/dev/null | grep -q "$comment_tag" || return 1
+        if [ "$proxy_router" = "on" ]; then
+            "$1" -w -t "$2" -S OUTPUT 2>/dev/null | grep -q "$comment_tag" || return 1
+        fi
+        return 0
+    }
+
     _xkeen_family_intact() {
         _bin="$1"
         for _tbl in $_xkeen_hook_tables; do
-            [ "$("$_bin" -w -t "$_tbl" -S "$name_chain" 2>/dev/null | wc -l)" -gt 1 ] || return 1
-            "$_bin" -w -t "$_tbl" -S PREROUTING 2>/dev/null | grep -q "$comment_tag" || return 1
-            if [ "$proxy_router" = "on" ]; then
-                "$_bin" -w -t "$_tbl" -S OUTPUT 2>/dev/null | grep -q "$comment_tag" || return 1
-            fi
+            _xkeen_table_intact "$_bin" "$_tbl" || return 1
         done
         if [ "$aghfix" = "on" ] && ! { [ "$file_dns" = "true" ] && [ "$proxy_dns" = "on" ]; }; then
             "$_bin" -w -t nat -S _NDM_HOTSPOT_DNSREDIR 2>/dev/null | grep -q "$comment_tag" || return 1
