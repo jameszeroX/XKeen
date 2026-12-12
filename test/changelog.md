@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.2 Beta (время сборки: 2026-12-12 09:42:47 MSK)
+
+Сборка из [`fa7650d`](https://github.com/jameszeroX/XKeen/commit/fa7650d6e245caf2a43b0cf8bcab6ae26b6b33bd).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/ad63c2a970c1ae6ab09dd9000074ec5f09960580/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`b706f64...fa7650d`](https://github.com/jameszeroX/XKeen/compare/b706f6423291608049bd5cacf7f3a3787fff347c...fa7650d6e245caf2a43b0cf8bcab6ae26b6b33bd).
+
+###### Коммиты
+
+- Restore TProxy rules before NAT rules #324 ([`fa7650d`](https://github.com/jameszeroX/XKeen/commit/fa7650d6e245caf2a43b0cf8bcab6ae26b6b33bd)) — jameszeroX
+
+---
+
 #### XKeen 2.2 Beta (время сборки: 2026-12-10 12:04:44 MSK)
 
 Сборка из [`a9f6870`](https://github.com/jameszeroX/XKeen/commit/a9f6870d5c92953ba994298476a29a0d169cbede).
