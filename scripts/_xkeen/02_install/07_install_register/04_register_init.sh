@@ -3013,6 +3013,10 @@ if proxy_status; then
         ipt -I "$chain" 1 -m set --match-set "$geo_set" dst -m set ! --match-set "$override_set" dst $comment -j RETURN >/dev/null 2>&1
     }
 
+    add_reply_return() {
+        ipt -A "$chain" -m conntrack --ctdir REPLY -m mark ! --mark "$table_mark" $comment -j RETURN >/dev/null 2>&1
+    }
+
     # Добавление правил iptables
     add_ipt_rule() {
         family="$1"
@@ -3046,12 +3050,11 @@ if proxy_status; then
                 else
                     ipt -I "$chain" 1 -m conntrack --ctstate DNAT $comment -j RETURN >/dev/null 2>&1
                     ipt -I "$chain" 1 -m conntrack --ctstate INVALID $comment -j RETURN >/dev/null 2>&1
-                    # Ответы на непроксируемые соединения (свои UDP-сокеты ядра, исключённые клиенты LAN) в TPROXY не отдаём
-                    ipt -I "$chain" 1 -m conntrack --ctdir REPLY $comment -j RETURN >/dev/null 2>&1
                     add_ipset_exclude ext_exclude hash:ip
                     add_ipset_exclude user_exclude hash:net
                     add_geo_exclude
                     ipt -A "$chain" -p udp -m socket --transparent $comment -j MARK --set-mark "$table_mark" >/dev/null 2>&1
+                    add_reply_return
                     ipt -A "$chain" -p udp -m mark ! --mark 0 $comment -j CONNMARK --save-mark >/dev/null 2>&1
                     ipt -A "$chain" -p udp $comment -j TPROXY --on-ip "$proxy_ip" --on-port "$port_tproxy" --tproxy-mark "$table_mark" >/dev/null 2>&1
                 fi
@@ -3059,13 +3062,14 @@ if proxy_status; then
             TProxy)
                 ipt -I "$chain" 1 -m conntrack --ctstate DNAT $comment -j RETURN >/dev/null 2>&1
                 ipt -I "$chain" 1 -m conntrack --ctstate INVALID $comment -j RETURN >/dev/null 2>&1
-                # Ответы на непроксируемые соединения (свои UDP-сокеты ядра, исключённые клиенты LAN) в TPROXY не отдаём
-                ipt -I "$chain" 1 -m conntrack --ctdir REPLY $comment -j RETURN >/dev/null 2>&1
                 add_ipset_exclude ext_exclude hash:ip
                 add_ipset_exclude user_exclude hash:net
                 add_geo_exclude
                 for net in $network_tproxy; do
                     ipt -A "$chain" -p "$net" -m socket --transparent $comment -j MARK --set-mark "$table_mark" >/dev/null 2>&1
+                done
+                add_reply_return
+                for net in $network_tproxy; do
                     ipt -A "$chain" -p "$net" -m mark ! --mark 0 $comment -j CONNMARK --save-mark >/dev/null 2>&1
                     ipt -A "$chain" -p "$net" $comment -j TPROXY --on-ip "$proxy_ip" --on-port "$port_tproxy" --tproxy-mark "$table_mark" >/dev/null 2>&1
                 done
