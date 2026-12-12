@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.2 Beta (время сборки: 2026-12-12 09:47:54 MSK)
+
+Сборка из [`9532eac`](https://github.com/jameszeroX/XKeen/commit/9532eacbdd8aa1ac38a9dadd2849a7a01509afaa).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/ea32bf00b7378ac93bb525b2350447d466c31c43/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`ad63c2a...9532eac`](https://github.com/jameszeroX/XKeen/compare/ad63c2a970c1ae6ab09dd9000074ec5f09960580...9532eacbdd8aa1ac38a9dadd2849a7a01509afaa).
+
+###### Коммиты
+
+- Preserve marks on transparent reply traffic ([`da8f635`](https://github.com/jameszeroX/XKeen/commit/da8f6354e8a69e88f4c4ba058f38342ff6349761)) — jameszeroX
+
+---
+
 #### XKeen 2.2 Beta (время сборки: 2026-12-12 09:42:47 MSK)
 
 Сборка из [`fa7650d`](https://github.com/jameszeroX/XKeen/commit/fa7650d6e245caf2a43b0cf8bcab6ae26b6b33bd).
