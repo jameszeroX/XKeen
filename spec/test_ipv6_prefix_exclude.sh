@@ -33,6 +33,7 @@ eval "$(extract_top_function curl_api)"
 eval "$(extract_top_function get_exclude_ip6)"
 eval "$(extract_hook_function add_exclude_rule)"
 eval "$(extract_hook_function add_exclude_rules)"
+eval "$(extract_hook_function add_reply_return)"
 eval "$(extract_hook_function add_ipt_rule)"
 eval "$(extract_hook_function add_force_ipt_rule)"
 
@@ -190,6 +191,18 @@ chain=xkeen_out; rules=$(run_excludes)
 case "$rules" in *'-d 2a02:2168:1234:5600::/56'*'-j RETURN'*) got=yes ;; *) got=no ;; esac
 check 'proxy_router OUTPUT path excludes local delegated prefix' "$got" yes
 
+line_of() { printf '%s\n' "$1" | awk -v pat="$2" '$0 ~ pat { print NR; exit }'; }
+# reply_ok: REPLY-RETURN стоит после метки по transparent-сокету и перед
+# CONNMARK --save-mark/TPROXY и срабатывает только на пакеты без $table_mark.
+reply_ok() {
+    _ro_sock=$(line_of "$1" '--transparent .*-j MARK --set-mark 0x111')
+    _ro_rep=$(line_of "$1" '--ctdir REPLY -m mark ! --mark 0x111 .*-j RETURN')
+    _ro_save=$(line_of "$1" '-j CONNMARK --save-mark')
+    _ro_tp=$(line_of "$1" '-j TPROXY')
+    [ -n "$_ro_sock" ] && [ -n "$_ro_rep" ] && [ -n "$_ro_save" ] && [ -n "$_ro_tp" ] &&
+        [ "$_ro_sock" -lt "$_ro_rep" ] && [ "$_ro_rep" -lt "$_ro_save" ] && [ "$_ro_rep" -lt "$_ro_tp" ]
+}
+
 # Test the actual add_ipt_rule mode branches with ipt mocked: the local
 # RETURN rules must be emitted before the terminal MARK/TPROXY/REDIRECT rules.
 table_tproxy=mangle; table_redirect=nat; table_mark=0x111
@@ -203,14 +216,18 @@ case "$rules" in *'-d 2a02:2168:1234:5600::/56 -p tcp ! --dport 53'*) got=yes ;;
 check 'TProxy add_ipt_rule includes local DNS exception' "$got" yes
 case "$rules" in *'-d 2a02:2168:1234:5600::/56 -p udp ! --dport 53'*'-j TPROXY'*) got=yes ;; *) got=no ;; esac
 check 'TProxy RETURN exceptions precede its terminal TPROXY actions' "$got" yes
-case "$rules" in *'-I xkeen 1 -m conntrack --ctdir REPLY'*'-j RETURN'*) got=yes ;; *) got=no ;; esac
-check 'TProxy returns reply-direction packets before TPROXY' "$got" yes
+reply_ok "$rules" && got=yes || got=no
+check 'TProxy returns unmarked reply packets after transparent-socket MARK, before TPROXY' "$got" yes
+case "$rules" in *'-I xkeen 1 -m conntrack --ctdir REPLY'*) got=yes ;; *) got=no ;; esac
+check 'TProxy has no unconditional head-of-chain REPLY RETURN (#320 regression)' "$got" no
 
 mode_proxy=Hybrid; table=mangle; rules=$(run_ipt_rules)
 case "$rules" in *'-p tcp --dport 53'*'-p udp ! --dport 53'*'-j TPROXY'*) got=yes ;; *) got=no ;; esac
 check 'Hybrid mangle preserves DNS split before TPROXY action' "$got" yes
-case "$rules" in *'-I xkeen 1 -m conntrack --ctdir REPLY'*'-j RETURN'*) got=yes ;; *) got=no ;; esac
-check 'Hybrid mangle returns reply-direction packets before TPROXY' "$got" yes
+reply_ok "$rules" && got=yes || got=no
+check 'Hybrid mangle returns unmarked reply packets after transparent-socket MARK, before TPROXY' "$got" yes
+case "$rules" in *'-I xkeen 1 -m conntrack --ctdir REPLY'*) got=yes ;; *) got=no ;; esac
+check 'Hybrid mangle has no unconditional head-of-chain REPLY RETURN (#320 regression)' "$got" no
 mode_proxy=Hybrid; table=nat; rules=$(run_ipt_rules)
 case "$rules" in *'-p tcp ! --dport 53'*'-p udp --dport 53'*'-j REDIRECT'*) got=yes ;; *) got=no ;; esac
 check 'Hybrid nat preserves DNS split before REDIRECT action' "$got" yes
@@ -242,6 +259,8 @@ network_dscp_force_proxy_tproxy=udp
 rules=$(run_force_rules)
 case "$rules" in *'-d 2a02:2168:1234:5600::/56 -p udp ! --dport 53'*'-j TPROXY --on-ip ::1'*) got=yes ;; *) got=no ;; esac
 check 'xkeen_full force chain keeps local DNS exception ahead of TPROXY' "$got" yes
+case "$rules" in *'--ctdir REPLY'*) got=yes ;; *) got=no ;; esac
+check 'xkeen_full force chain never bypasses packets by ctdir REPLY' "$got" no
 
 local_exclude_list=''; exclude_list='::/128 fd00::/8 fe80::/10'
 chain=xkeen; file_dns=false; proxy_dns=off; rules=$(run_excludes)
