@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.2 Beta (время сборки: 2026-12-14 09:40:32 MSK)
+
+Сборка из [`5cdbe14`](https://github.com/jameszeroX/XKeen/commit/5cdbe143a0d5ec66b0f622fa228a655e497e1c32).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/cdd5af1608ee0ea7d963ac4e3b7c58190e721dac/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`ea32bf0...5cdbe14`](https://github.com/jameszeroX/XKeen/compare/ea32bf00b7378ac93bb525b2350447d466c31c43...5cdbe143a0d5ec66b0f622fa228a655e497e1c32).
+
+###### Коммиты
+
+- Show firmware title and fix offline core install ([`5cdbe14`](https://github.com/jameszeroX/XKeen/commit/5cdbe143a0d5ec66b0f622fa228a655e497e1c32)) — jameszeroX
+
+---
+
 #### XKeen 2.2 Beta (время сборки: 2026-12-12 09:47:54 MSK)
 
 Сборка из [`9532eac`](https://github.com/jameszeroX/XKeen/commit/9532eacbdd8aa1ac38a9dadd2849a7a01509afaa).
