@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.2 Beta (время сборки: 2026-12-14 16:05:18 MSK)
+
+Сборка из [`f68f82f`](https://github.com/jameszeroX/XKeen/commit/f68f82fb9326b3f6c8e1a39253f12aa619ead6eb).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/042895bb4f960664a868a809e379896fc6e9da99/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`716e706...f68f82f`](https://github.com/jameszeroX/XKeen/compare/716e706821fa61017787fa6e46bdf46362410022...f68f82fb9326b3f6c8e1a39253f12aa619ead6eb).
+
+###### Коммиты
+
+- Remove KeeneticOS version from -v output ([`f68f82f`](https://github.com/jameszeroX/XKeen/commit/f68f82fb9326b3f6c8e1a39253f12aa619ead6eb)) — jameszeroX
+
+---
+
 #### XKeen 2.2 Beta (время сборки: 2026-12-14 11:27:31 MSK)
 
 Сборка из [`f3af04c`](https://github.com/jameszeroX/XKeen/commit/f3af04c74169581418935935617ffacb1bbf2fb3).
