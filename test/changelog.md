@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.2 Beta (время сборки: 2026-12-14 11:27:31 MSK)
+
+Сборка из [`f3af04c`](https://github.com/jameszeroX/XKeen/commit/f3af04c74169581418935935617ffacb1bbf2fb3).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/716e706821fa61017787fa6e46bdf46362410022/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`cdd5af1...f3af04c`](https://github.com/jameszeroX/XKeen/compare/cdd5af1608ee0ea7d963ac4e3b7c58190e721dac...f3af04c74169581418935935617ffacb1bbf2fb3).
+
+###### Коммиты
+
+- Replace firmware title with normalized release ([`f3af04c`](https://github.com/jameszeroX/XKeen/commit/f3af04c74169581418935935617ffacb1bbf2fb3)) — jameszeroX
+
+---
+
 #### XKeen 2.2 Beta (время сборки: 2026-12-14 09:40:32 MSK)
 
 Сборка из [`5cdbe14`](https://github.com/jameszeroX/XKeen/commit/5cdbe143a0d5ec66b0f622fa228a655e497e1c32).
