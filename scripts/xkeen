@@ -629,17 +629,25 @@ while [ $# -gt 0 ]; do
                 *) exit 1 ;;
             esac
 
+            core_found=0
+
             if [ -f "$install_dir/xray" ]; then
                 chmod +x "$install_dir/xray"
-            elif [ -f "$install_dir/mihomo" ]; then
+                core_found=1
+            fi
+
+            if [ -f "$install_dir/mihomo" ]; then
                 chmod +x "$install_dir/mihomo"
+                core_found=1
                 if [ -f "$install_dir/yq" ]; then
                     chmod +x "$install_dir/yq"
                 else
                     echo -e "  ${red}Не найден${reset} парсер конфигурационных файлов Mihomo - Yq"
                     exit 1
                 fi
-            else
+            fi
+
+            if [ "$core_found" -eq 0 ]; then
                 smart_clear
                 echo
                 echo -e "  ${red}Не найдено ядро проксирования Xray или Mihomo${reset}"
@@ -655,6 +663,7 @@ while [ $# -gt 0 ]; do
             fi
 
             if [ -f "$install_dir/xray" ]; then
+                echo
                 xray_conf_install
 
                 if [ ! -d "$geo_dir" ]; then
@@ -675,11 +684,12 @@ while [ $# -gt 0 ]; do
             fi
 
             if [ -f "$install_dir/mihomo" ]; then
+                smart_clear
+                echo
                 add_mihomo_config
                 delete_register_mihomo
                 delete_register_yq
                 info_mihomo
-                echo
                 echo -e "  Выполняется регистрация ${yellow}Mihomo${reset}"
                 register_mihomo_list
                 logs_register_mihomo_list_info_console
@@ -724,7 +734,6 @@ while [ $# -gt 0 ]; do
             fi
 
             # Удаляем временные файлы
-            echo
             delete_tmp
             sleep 2
 
