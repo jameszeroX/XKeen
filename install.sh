@@ -351,15 +351,6 @@ get_keenetic_release() {
     fi | sed -n 's/.*"release"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1
 }
 
-# Короткая версия прошивки для вывода пользователю (поле "title", например 5.2.1)
-get_keenetic_title() {
-    if [ -n "$1" ]; then
-        curl -s --noproxy '*' --connect-timeout 3 -m 5 -H "X-Ndma-Tkn: $1" 127.0.0.1:79/rci/show/version 2>/dev/null
-    else
-        curl -s --noproxy '*' --connect-timeout 3 -m 5 127.0.0.1:79/rci/show/version 2>/dev/null
-    fi | sed -n 's/.*"title"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1
-}
-
 is_firmware_52_or_newer() {
     printf '%s\n' "$1" | awk -F. '{ exit !(($1 + 0 > 5) || ($1 + 0 == 5 && $2 + 0 >= 2)) }'
 }
@@ -552,9 +543,7 @@ setup_rci_token() {
                 _srt_release=$(get_keenetic_release "")
                 [ -z "$_srt_release" ] && return 0
                 is_firmware_52_or_newer "$_srt_release" || return 0     # токен нужен только на 5.2
-                _srt_title=$(get_keenetic_title "")
-                [ -z "$_srt_title" ] && _srt_title="$_srt_release"
-                printf "  Обнаружена прошивка KeeneticOS ${light_blue}%s${reset}, требуется ${yellow}RCI-токен${reset}\n" "$_srt_title"
+                printf "  Обнаружена прошивка KeeneticOS ${light_blue}%s${reset}, требуется ${yellow}RCI-токен${reset}\n" "$(normalize_keenetic_release "$_srt_release")"
                 ;;
             *)
                 return 0

@@ -584,7 +584,7 @@ write_rci_token() {
 # Возврат 0 — токен создан и записан (rci_token в окружении обновлён),
 # 1 — не получилось (причина уже выведена).
 auto_setup_rci_token() {
-    local _ast_out _ast_token _ast_ver
+    local _ast_out _ast_token
 
     # Токен нельзя ни записать в битый xkeen.json, ни потом найти: он остался
     # бы в роутере лишним. Проверяем ДО генерации и ничего не создаём.
@@ -596,9 +596,7 @@ auto_setup_rci_token() {
     if [ -n "$rci_token" ]; then
         printf "  RCI роутера отклонил ${light_blue}rci_token${reset} из ${yellow}xkeen.json${reset}, создаём новый\n"
     elif [ -n "$1" ]; then
-        _ast_ver=$(get_keenetic_title)
-        [ -z "$_ast_ver" ] && _ast_ver="$1"
-        printf "  Обнаружена прошивка KeeneticOS ${light_blue}%s${reset}, требуется ${yellow}RCI-токен${reset}\n" "$_ast_ver"
+        printf "  Обнаружена прошивка KeeneticOS ${light_blue}%s${reset}, требуется ${yellow}RCI-токен${reset}\n" "$(normalize_keenetic_release "$1")"
     else
         printf "  RCI роутера требует ${yellow}токен доступа${reset} (KeeneticOS 5.2 и новее), создаём его\n"
     fi
@@ -672,16 +670,6 @@ get_keenetic_release() {
     else
         curl -s --noproxy '*' --connect-timeout 3 -m 5 127.0.0.1:79/rci/show/version 2>/dev/null
     fi | sed -n 's/.*"release"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1
-}
-
-# Короткая версия прошивки для вывода пользователю (поле "title", например 5.2.1)
-# Если поля нет — пусто, вызывающий код подставляет release
-get_keenetic_title() {
-    if [ -n "$rci_token" ]; then
-        curl -s --noproxy '*' --connect-timeout 3 -m 5 -H "X-Ndma-Tkn: $rci_token" 127.0.0.1:79/rci/show/version 2>/dev/null
-    else
-        curl -s --noproxy '*' --connect-timeout 3 -m 5 127.0.0.1:79/rci/show/version 2>/dev/null
-    fi | sed -n 's/.*"title"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1
 }
 
 is_firmware_52_or_newer() {

@@ -95,7 +95,7 @@ help_xkeen() {
     echo -e "	-about		${italic}О программе${reset}"
     echo -e "	-ad		${italic}Поддержать разработчиков${reset}"
     echo -e "	-af		${italic}Обратная связь${reset}"
-    echo -e "	-v		${italic}Версия XKeen${reset}"
+    echo -e "	-v		${italic}Версия XKeen, ядра проксирования и KeeneticOS${reset}"
 }
 
 # Информация о способах угостить разработчиков вкусным кофе
