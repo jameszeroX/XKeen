@@ -67,11 +67,4 @@ version_xkeen() {
     else
         echo -e "  Ядро проксирования ${red}не установлено${reset}"
     fi
-
-    local _vx_release
-    _vx_release=$(get_keenetic_release)
-    [ -z "$_vx_release" ] && _vx_release=$(get_keenetic_release_ndmc)
-    if [ -n "$_vx_release" ]; then
-        echo -e "  KeeneticOS ${yellow}$(normalize_keenetic_release "$_vx_release")${reset}"
-    fi
 }
