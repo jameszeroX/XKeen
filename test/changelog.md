@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.2 Beta (время сборки: 2026-12-15 09:42:29 MSK)
+
+Сборка из [`9bbc7b3`](https://github.com/jameszeroX/XKeen/commit/9bbc7b340155d484e52df842b77da2335be4bdd9).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/bbbd921259c0905c7b1bd2c3073dcb11e4e7ded0/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`042895b...9bbc7b3`](https://github.com/jameszeroX/XKeen/compare/042895bb4f960664a868a809e379896fc6e9da99...9bbc7b340155d484e52df842b77da2335be4bdd9).
+
+###### Коммиты
+
+- Add configurable DNS and AdGuard ports ([`9bbc7b3`](https://github.com/jameszeroX/XKeen/commit/9bbc7b340155d484e52df842b77da2335be4bdd9)) — jameszeroX
+
+---
+
 #### XKeen 2.2 Beta (время сборки: 2026-12-14 16:05:18 MSK)
 
 Сборка из [`f68f82f`](https://github.com/jameszeroX/XKeen/commit/f68f82fb9326b3f6c8e1a39253f12aa619ead6eb).
