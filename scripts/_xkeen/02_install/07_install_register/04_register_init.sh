@@ -88,6 +88,7 @@ ipv6_exclude="::/128 ::1/128 64:ff9b::/96 2001::/32 2002::/16 fc00::/7 ff00::/8 
 
 # Перехват DNS в прокси
 proxy_dns="off"
+port_dns="53"
 
 # Проксирование трафика Entware
 proxy_router="off"
@@ -121,6 +122,7 @@ backup="on"
 
 ## Клиенты под своими IP в журнале AdGuard Home
 aghfix="off"
+aghport="53"
 custom_mark=""
 
 if [ "$dscp_enable" = "off" ]; then
@@ -1383,6 +1385,32 @@ check_dns_config() {
 }
 [ "$1" = "stop" ] || file_dns=$(check_dns_config)
 
+_is_valid_dns_port() {
+    case "$1" in
+        ''|*[!0-9]*|0*) return 1 ;;
+    esac
+    [ "${#1}" -le 5 ] && [ "$1" -le 65535 ]
+}
+
+_sanitize_dns_port() {
+    eval "_dp_val=\$$1"
+    if ! _is_valid_dns_port "$_dp_val"; then
+        log_router "warn" "$1='$_dp_val' некорректен (ожидается 1-65535), используется 53"
+        eval "$1=53"
+    fi
+    unset _dp_val
+}
+
+sanitize_dns_ports() {
+    if [ "$file_dns" = "true" ] && [ "$proxy_dns" = "on" ]; then
+        _sanitize_dns_port port_dns
+    fi
+    if [ "$aghfix" = "on" ]; then
+        _sanitize_dns_port aghport
+    fi
+}
+[ "$1" = "stop" ] || sanitize_dns_ports
+
 # Кэш зарегистрированных в ядре модулей
 _registered_modules=""
 _load_registered_modules_cache() {
@@ -2458,8 +2486,8 @@ resolve_user_policies() {
                 *) mode="include"; ports="$pports"
                     if [ "$file_dns" = "true" ] && [ "$proxy_dns" = "on" ]; then
                         case ",$ports," in
-                            *,53,*) ;;
-                            *) ports="53,$ports" ;;
+                            *,$port_dns,*) ;;
+                            *) ports="$port_dns,$ports" ;;
                         esac
                     fi
                     ;;
@@ -2575,6 +2603,7 @@ EOL
     inject_var arm_cpu "$arm_cpu"
     inject_var file_ca "$file_ca"
     inject_var proxy_dns "$proxy_dns"
+    inject_var port_dns "$port_dns"
     inject_var proxy_router "$proxy_router"
     inject_var directory_configs_app "$directory_configs_app"
     inject_var directory_xray_config "$directory_xray_config"
@@ -2584,6 +2613,7 @@ EOL
     inject_var arm64_fd "$arm64_fd"
     inject_var other_fd "$other_fd"
     inject_var aghfix "$aghfix"
+    inject_var aghport "$aghport"
     inject_var ipv6_proxy "$ipv6_proxy"
     inject_var ipv4_proxy "$ipv4_proxy"
     inject_var val_exclude_ip6_static "$val_exclude_ip6_static"
@@ -2918,9 +2948,9 @@ if proxy_status; then
     }
 
     # Одно правило-исключение для подсети.
-    # $3=true — подсеть локальная: при включённом перехвате DNS порт 53
-    # не исключается, чтобы DNS-пакеты доходили до TProxy/Redirect.
-    # Иначе — безусловный RETURN.
+    # $3=true — подсеть локальная: при включённом перехвате DNS
+    # порт, определённый в $port_dns не исключается, чтобы DNS-пакеты
+    # доходили до TProxy/Redirect. Иначе — безусловный RETURN.
     add_exclude_rule() {
         _ex_chain="$1"
         _ex_net="$2"
@@ -2929,19 +2959,19 @@ if proxy_status; then
         if [ "$_ex_dns_split" = "true" ] && [ "$file_dns" = "true" ] && [ "$proxy_dns" = "on" ] && [ "$_ex_chain" != "${name_chain}_out" ]; then
             case "$table/$mode_proxy" in
                 mangle/TProxy)
-                    ipt -A "$_ex_chain" -d "$_ex_net" -p tcp ! --dport 53 $comment -j RETURN >/dev/null 2>&1
-                    ipt -A "$_ex_chain" -d "$_ex_net" -p udp ! --dport 53 $comment -j RETURN >/dev/null 2>&1
+                    ipt -A "$_ex_chain" -d "$_ex_net" -p tcp ! --dport $port_dns $comment -j RETURN >/dev/null 2>&1
+                    ipt -A "$_ex_chain" -d "$_ex_net" -p udp ! --dport $port_dns $comment -j RETURN >/dev/null 2>&1
                     ;;
                 mangle/Hybrid)
-                    ipt -A "$_ex_chain" -d "$_ex_net" -p tcp --dport 53 $comment -j RETURN >/dev/null 2>&1
-                    ipt -A "$_ex_chain" -d "$_ex_net" -p udp ! --dport 53 $comment -j RETURN >/dev/null 2>&1
+                    ipt -A "$_ex_chain" -d "$_ex_net" -p tcp --dport $port_dns $comment -j RETURN >/dev/null 2>&1
+                    ipt -A "$_ex_chain" -d "$_ex_net" -p udp ! --dport $port_dns $comment -j RETURN >/dev/null 2>&1
                     ;;
                 nat/Hybrid)
-                    ipt -A "$_ex_chain" -d "$_ex_net" -p tcp ! --dport 53 $comment -j RETURN >/dev/null 2>&1
-                    ipt -A "$_ex_chain" -d "$_ex_net" -p udp --dport 53 $comment -j RETURN >/dev/null 2>&1
+                    ipt -A "$_ex_chain" -d "$_ex_net" -p tcp ! --dport $port_dns $comment -j RETURN >/dev/null 2>&1
+                    ipt -A "$_ex_chain" -d "$_ex_net" -p udp --dport $port_dns $comment -j RETURN >/dev/null 2>&1
                     ;;
                 nat/Redirect)
-                    ipt -A "$_ex_chain" -d "$_ex_net" -p tcp ! --dport 53 $comment -j RETURN >/dev/null 2>&1
+                    ipt -A "$_ex_chain" -d "$_ex_net" -p tcp ! --dport $port_dns $comment -j RETURN >/dev/null 2>&1
                     ;;
                 *)
                     ipt -A "$_ex_chain" -d "$_ex_net" $comment -j RETURN >/dev/null 2>&1
@@ -3467,7 +3497,7 @@ USER_POLICIES_EOF
             [ -z "$mark" ] && continue
 
             for proto in udp tcp; do
-                set -- -p "$proto" -m mark --mark "$mark" -m pkttype --pkt-type unicast -m "$proto" --dport 53 $comment -j REDIRECT --to-ports 53
+                set -- -p "$proto" -m mark --mark "$mark" -m pkttype --pkt-type unicast -m "$proto" --dport 53 $comment -j REDIRECT --to-ports $aghport
                 ipt -I _NDM_HOTSPOT_DNSREDIR "$@" >/dev/null 2>&1
             done
         done
@@ -3650,7 +3680,7 @@ USER_POLICIES_EOF
     fi
 
     if [ -n "$port_donor" ] || [ -n "$port_exclude" ]; then
-        [ "$file_dns" = "true" ] && [ "$proxy_dns" = "on" ] && [ -n "$port_donor" ] && port_donor="53,$port_donor"
+        [ "$file_dns" = "true" ] && [ "$proxy_dns" = "on" ] && [ -n "$port_donor" ] && port_donor="$port_dns,$port_donor"
     fi
     for family in iptables ip6tables; do
 

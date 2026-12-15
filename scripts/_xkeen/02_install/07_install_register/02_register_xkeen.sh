@@ -91,7 +91,7 @@ register_xkeen_initd() {
     current_datetime=$(date "+%Y-%m-%d_%H-%M-%S")
     # Переменные `ipv4_exclude` и `ipv6_exclude` исключены из миграции при обновлении XKeen
     # В них указаны служебные подсети, для пользовательских предусмотрен файл ip_exclude.lst
-    variables_to_extract="name_client name_policy name_policy_full table_id table_mark allow_noisp dscp_enable dscp_force_proxy dscp_force_proxy_tag dscp_exclude dscp_proxy ipv4_proxy ipv6_proxy proxy_dns proxy_router nfqws_mark pbr_strict start_verbose start_attempts init_delay check_fd arm64_fd other_fd delay_fd ipv6_support extended_msg backup aghfix custom_mark"
+    variables_to_extract="name_client name_policy name_policy_full table_id table_mark allow_noisp dscp_enable dscp_force_proxy dscp_force_proxy_tag dscp_exclude dscp_proxy ipv4_proxy ipv6_proxy proxy_dns port_dns proxy_router nfqws_mark pbr_strict start_verbose start_attempts init_delay check_fd arm64_fd other_fd delay_fd ipv6_support extended_msg backup aghfix aghport custom_mark"
     source_main_file=""
     source_start_file=""
     source_main_backup=""

@@ -38,6 +38,7 @@ eval "$(extract_hook_function add_ipt_rule)"
 eval "$(extract_hook_function add_force_ipt_rule)"
 
 ip6tables_supported=true
+port_dns=53
 ipv6_exclude='::/128 ::1/128 64:ff9b::/96 2001::/32 2002::/16 fd00::/8 ff00::/8 fe80::/10'
 url_server='127.0.0.1:79'
 url_prefixes=$(sed -n 's/^url_prefixes="\(.*\)"/\1/p' "$source_file")
@@ -261,6 +262,34 @@ case "$rules" in *'-d 2a02:2168:1234:5600::/56 -p udp ! --dport 53'*'-j TPROXY -
 check 'xkeen_full force chain keeps local DNS exception ahead of TPROXY' "$got" yes
 case "$rules" in *'--ctdir REPLY'*) got=yes ;; *) got=no ;; esac
 check 'xkeen_full force chain never bypasses packets by ctdir REPLY' "$got" no
+
+# Нестандартный port_dns: правила должны использовать его вместо жёсткого 53.
+# Проверяем 'dport 53 ' с пробелом: подстрока '--dport 5353 ' ей не соответствует.
+port_dns=5353
+chain=xkeen; file_dns=true; proxy_dns=on
+exclude_list='fd00::/8 fe80::/10'; local_exclude_list='2a02:2168:1234:5600::/56'
+mode_proxy=TProxy; table=mangle; rules=$(run_excludes)
+case "$rules" in *'-d 2a02:2168:1234:5600::/56 -p tcp ! --dport 5353'*'-d 2a02:2168:1234:5600::/56 -p udp ! --dport 5353'*) got=yes ;; *) got=no ;; esac
+check 'custom port_dns: TProxy exceptions use port_dns' "$got" yes
+case "$rules" in *'--dport 53 '*) got=yes ;; *) got=no ;; esac
+check 'custom port_dns: TProxy has no hard-coded 53' "$got" no
+mode_proxy=Hybrid; table=mangle; rules=$(run_excludes)
+case "$rules" in *'-p tcp --dport 5353'*'-p udp ! --dport 5353'*) got=yes ;; *) got=no ;; esac
+check 'custom port_dns: Hybrid mangle split uses port_dns' "$got" yes
+mode_proxy=Hybrid; table=nat; rules=$(run_excludes)
+case "$rules" in *'-p tcp ! --dport 5353'*'-p udp --dport 5353'*) got=yes ;; *) got=no ;; esac
+check 'custom port_dns: Hybrid nat split uses port_dns' "$got" yes
+mode_proxy=Redirect; table=nat; rules=$(run_excludes)
+case "$rules" in *'-p tcp ! --dport 5353'*) got=yes ;; *) got=no ;; esac
+check 'custom port_dns: Redirect bypass uses port_dns' "$got" yes
+case "$rules" in *'--dport 53 '*) got=yes ;; *) got=no ;; esac
+check 'custom port_dns: Redirect has no hard-coded 53' "$got" no
+mode_proxy=TProxy; table=mangle; port_dscp_force_proxy_tproxy=12347
+network_dscp_force_proxy_tproxy=udp
+rules=$(run_force_rules)
+case "$rules" in *'-d 2a02:2168:1234:5600::/56 -p udp ! --dport 5353'*'-j TPROXY'*) got=yes ;; *) got=no ;; esac
+check 'custom port_dns: xkeen_full force chain uses port_dns' "$got" yes
+port_dns=53
 
 local_exclude_list=''; exclude_list='::/128 fd00::/8 fe80::/10'
 chain=xkeen; file_dns=false; proxy_dns=off; rules=$(run_excludes)

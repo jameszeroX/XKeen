@@ -201,9 +201,17 @@ check "явный exclude смешивается с api_exclude_ports" \
 printf '{"xkeen":{"policy":[{"name":"Work","port":"80,443"}]}}' > "$xkeen_config"
 api_policy_json='[{"description":"work","mark":"0x1","port":"9999"}]'
 api_static_json=""
-file_dns="true"; proxy_dns="on"
+file_dns="true"; proxy_dns="on"; port_dns="53"
 check "include: авто-инъекция 53 при file_dns=true и proxy_dns=on" \
     "$(resolve_user_policies)" 'Work|0x1|include|53,80,443'
+
+# --- include с нестандартным port_dns: вместо 53 добавляется он ---
+printf '{"xkeen":{"policy":[{"name":"Work","port":"80,443"}]}}' > "$xkeen_config"
+api_policy_json='[{"description":"work","mark":"0x1"}]'
+file_dns="true"; proxy_dns="on"; port_dns="5353"
+check "include: авто-инъекция port_dns=5353 вместо 53" \
+    "$(resolve_user_policies)" 'Work|0x1|include|80,443,5353'
+port_dns="53"
 
 # --- include без DNS-условий: порта 53 быть не должно ---
 printf '{"xkeen":{"policy":[{"name":"Movies","port":"80,443"}]}}' > "$xkeen_config"
