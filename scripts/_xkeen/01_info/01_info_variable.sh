@@ -2,8 +2,8 @@
 # Информация
 # -------------------------------------
 current_datetime=$(date +"%Y-%m-%d_%H-%M")
-xkeen_current_version="2.2"
-xkeen_build="Stable"
+xkeen_current_version="2.3"
+xkeen_build="Beta"
 build_timestamp=""
 
 # -------------------------------------

@@ -1,9 +1,9 @@
-# XKeen 2.2 Beta
+# XKeen 2.3 Beta
 
 > [!NOTE]
 > Это версия из канала разработки. Она регулярно дорабатывается, содержит новейшие функции, возможности и исправления, но может иметь не выявленные ошибки. Если столкнулись с проблемой - обязательно обновитесь командой `xkeen -uk`, возможно ошибка уже известна и исправлена. Если же проблема сохранилась, выполните `xkeen -diag` и покажите диагностический отчёт в телеграм-чате <https://t.me/+8Cvh7oVf6cE0MWRi>, подробно описав возникшую проблему
 
-**https://github.com/jameszeroX/XKeen/releases/tag/2.2_Beta**
+<!-- **https://github.com/jameszeroX/XKeen/releases/tag/2.3_Beta** -->
 
 ### Порядок установки/обновления
 
@@ -12,7 +12,7 @@ opkg update && opkg upgrade && opkg install curl tar && cd /tmp
 sh -c "$(curl -sSL https://raw.githubusercontent.com/jameszeroX/XKeen/main/install.sh)" -- --beta
 ```
 
-### Порядок обновления с XKeen 2.1
+### Порядок перехода с XKeen 2.* Stable на Beta канал
 
 ```bash
 xkeen -channel # переключитесь на канал разработки
