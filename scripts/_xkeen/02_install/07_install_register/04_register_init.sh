@@ -1461,6 +1461,33 @@ load_modules() {
     fi
 }
 
+# Проверка xt_TPROXY/xt_socket. Вызывается ПОСЛЕ configure_dscp_force_proxy:
+# только тогда известен режим xkeen_full (mode_proxy_full). Сами модули
+# загружает get_modules (load_modules), здесь только проверка.
+check_tproxy_modules() {
+    _tp_users=""
+    case "$mode_proxy" in
+        TProxy|Hybrid) _tp_users="xkeen (${mode_proxy})" ;;
+    esac
+    case "$mode_proxy_full" in
+        TProxy|Hybrid) _tp_users="${_tp_users:+$_tp_users, }xkeen_full (${mode_proxy_full})" ;;
+    esac
+    [ -n "$_tp_users" ] || return 0
+
+    _refresh_modules_cache
+    for module in xt_TPROXY.ko xt_socket.ko; do
+        if ! is_module_loaded "${module%.ko}"; then
+            proxy_stop
+            log_router "err" "Модуль ${module} не загружен"
+            log_error_terminal "
+  Модуль '${light_blue}${module}${reset}' не загружен
+  Невозможно запустить XKeen в режиме TProxy без него: ${_tp_users}
+  Установите компонент роутера '${yellow}Модули ядра подсистемы Netfilter${reset}'
+"
+        fi
+    done
+}
+
 # Обработка модулей и портов
 get_modules() {
     _refresh_modules_cache
@@ -1480,19 +1507,7 @@ get_modules() {
 "
     fi
 
-    if [ "$mode_proxy" = "TProxy" ] || [ "$mode_proxy" = "Hybrid" ]; then
-        for module in xt_TPROXY.ko xt_socket.ko; do
-            if ! is_module_loaded "${module%.ko}"; then
-                proxy_stop
-                log_router "err" "Модуль ${module} не загружен"
-                log_error_terminal "
-  Модуль '${light_blue}${module}${reset}' не загружен
-  Невозможно запустить XKeen в режиме ${mode_proxy} без него
-  Установите компонент роутера '${yellow}Модули ядра подсистемы Netfilter${reset}'
-"
-            fi
-        done
-    fi
+    _modules_prepared=1
 
     if [ -n "$port_donor" ] || [ -n "$port_exclude" ]; then
         if ! is_module_loaded xt_multiport; then
@@ -1848,6 +1863,7 @@ resolve_dscp_force_proxy() {
     dscp_force_proxy_reason=""
     port_dscp_force_proxy=""
     mode_dscp_force_proxy=""
+    mode_proxy_full="Other"
     network_dscp_force_proxy=""
     port_dscp_force_proxy_redirect=""
     network_dscp_force_proxy_redirect=""
@@ -1866,11 +1882,6 @@ resolve_dscp_force_proxy() {
     if [ -z "$dscp_force_proxy" ] && [ -z "$policy_mark_full" ]; then
         dscp_force_proxy_status="disabled"
         dscp_force_proxy_reason="метка и политика отключены в конфиге XKeen"
-        return 1
-    fi
-
-    if [ "$mode_proxy" != "TProxy" ] && [ "$mode_proxy" != "Hybrid" ]; then
-        dscp_force_proxy_reason="текущий режим ${mode_proxy:-Other} не поддерживается"
         return 1
     fi
 
@@ -1966,6 +1977,12 @@ resolve_dscp_force_proxy() {
         fi
 
         if [ "$dscp_force_found_mode" != "$validate_mode" ]; then
+            # Общее имя (без суффикса) может принадлежать listener'у другого
+            # типа: для этой пробы он «не найден», а не ошибка конфигурации.
+            if [ "$dscp_force_found_tag" = "$dscp_force_proxy_tag" ]; then
+                dscp_force_proxy_reason="listener '${dscp_force_found_tag}' имеет type=${dscp_force_found_mode}, а не ${validate_mode}"
+                return 1
+            fi
             dscp_force_proxy_reason="listener '${dscp_force_found_tag}' должен иметь type=${validate_mode}"
             return 2
         fi
@@ -2033,96 +2050,95 @@ resolve_dscp_force_proxy() {
     dscp_force_redirect_names="${dscp_force_proxy_tag}-redirect ${dscp_force_proxy_tag}"
     dscp_force_tproxy_names="${dscp_force_proxy_tag}-tproxy ${dscp_force_proxy_tag}"
 
+    # Режим xkeen_full определяется собственными inbound/listener, а не
+    # режимом основной политики xkeen. Проверяем оба типа независимо.
+    redirect_status=1
+    tproxy_status=1
     case "$name_client" in
         xray)
-            if [ "$mode_proxy" = "Hybrid" ]; then
-                validate_dscp_force_inbound "redirect" "tcp" "$dscp_force_redirect_names" "redirect"
-                redirect_status=$?
-                [ "$redirect_status" -ne 0 ] && return "$redirect_status"
-
-                port_dscp_force_proxy_redirect="$dscp_force_found_port"
-                network_dscp_force_proxy_redirect="tcp"
-
+            validate_dscp_force_inbound "redirect" "tcp" "$dscp_force_redirect_names" "redirect"
+            redirect_status=$?
+            [ "$redirect_status" -eq 0 ] && port_dscp_force_proxy_redirect="$dscp_force_found_port"
+            if [ "$redirect_status" -eq 0 ]; then
                 validate_dscp_force_inbound "tproxy" "udp" "$dscp_force_tproxy_names" "tproxy"
                 tproxy_status=$?
-                [ "$tproxy_status" -ne 0 ] && return "$tproxy_status"
-
-                port_dscp_force_proxy_tproxy="$dscp_force_found_port"
-                network_dscp_force_proxy_tproxy="udp"
-
-                port_dscp_force_proxy="$port_dscp_force_proxy_tproxy"
-                mode_dscp_force_proxy="hybrid"
-                network_dscp_force_proxy=$(normalize_network_list "$network_dscp_force_proxy_redirect $network_dscp_force_proxy_tproxy")
-                dscp_force_proxy_status="active"
-                dscp_force_proxy_reason="Hybrid DSCP 61: tcp -> redirect:${port_dscp_force_proxy_redirect}, udp -> tproxy:${port_dscp_force_proxy_tproxy}"
-                return 0
+            else
+                validate_dscp_force_inbound "tproxy" "tcp" "$dscp_force_tproxy_names" "tproxy"
+                tproxy_status=$?
+                if [ "$tproxy_status" -ne 0 ]; then
+                    validate_dscp_force_inbound "tproxy" "udp" "$dscp_force_tproxy_names" "tproxy"
+                    tproxy_status=$?
+                fi
             fi
-
-            validate_dscp_force_inbound "tproxy" "tcp" "$dscp_force_tproxy_names" "tproxy"
-            tproxy_tcp_status=$?
-            if [ "$tproxy_tcp_status" -ne 0 ]; then
-                validate_dscp_force_inbound "tproxy" "udp" "$dscp_force_tproxy_names" "tproxy"
-                tproxy_udp_status=$?
-                [ "$tproxy_udp_status" -ne 0 ] && return "$tproxy_udp_status"
-            fi
-
-            port_dscp_force_proxy="$dscp_force_found_port"
-            mode_dscp_force_proxy="tproxy"
-            network_dscp_force_proxy="$dscp_force_found_network"
-            port_dscp_force_proxy_tproxy="$dscp_force_found_port"
-            network_dscp_force_proxy_tproxy="$dscp_force_found_network"
-            dscp_force_proxy_status="active"
-            dscp_force_proxy_reason="inbound '${dscp_force_found_tag}' найден: порт ${port_dscp_force_proxy}, network ${network_dscp_force_proxy}"
-            return 0
             ;;
         mihomo)
-            if [ "$mode_proxy" = "Hybrid" ]; then
-                validate_dscp_force_listener "redir" "tcp" "$dscp_force_redirect_names" "redirect"
-                redirect_status=$?
-                [ "$redirect_status" -ne 0 ] && return "$redirect_status"
-
-                port_dscp_force_proxy_redirect="$dscp_force_found_port"
-                network_dscp_force_proxy_redirect="tcp"
+            validate_dscp_force_listener "redir" "tcp" "$dscp_force_redirect_names" "redirect"
+            redirect_status=$?
+            if [ "$redirect_status" -eq 0 ]; then
                 proxy_dscp_force_proxy_redirect="$dscp_force_found_proxy"
-
+                port_dscp_force_proxy_redirect="$dscp_force_found_port"
+            fi
+            if [ "$redirect_status" -eq 0 ]; then
                 validate_dscp_force_listener "tproxy" "udp" "$dscp_force_tproxy_names" "tproxy"
                 tproxy_status=$?
-                [ "$tproxy_status" -ne 0 ] && return "$tproxy_status"
-
-                port_dscp_force_proxy_tproxy="$dscp_force_found_port"
-                network_dscp_force_proxy_tproxy="udp"
+            else
+                validate_dscp_force_listener "tproxy" "tcp" "$dscp_force_tproxy_names" "tproxy"
+                tproxy_status=$?
+                if [ "$tproxy_status" -ne 0 ]; then
+                    validate_dscp_force_listener "tproxy" "udp" "$dscp_force_tproxy_names" "tproxy"
+                    tproxy_status=$?
+                fi
+            fi
+            if [ "$tproxy_status" -eq 0 ]; then
                 proxy_dscp_force_proxy_tproxy="$dscp_force_found_proxy"
-
-                port_dscp_force_proxy="$port_dscp_force_proxy_tproxy"
-                mode_dscp_force_proxy="hybrid"
-                network_dscp_force_proxy=$(normalize_network_list "$network_dscp_force_proxy_redirect $network_dscp_force_proxy_tproxy")
-                dscp_force_proxy_status="active"
-                dscp_force_proxy_reason="Hybrid DSCP 61: tcp -> redir:${port_dscp_force_proxy_redirect} (${proxy_dscp_force_proxy_redirect}), udp -> tproxy:${port_dscp_force_proxy_tproxy} (${proxy_dscp_force_proxy_tproxy})"
-                return 0
             fi
-
-            validate_dscp_force_listener "tproxy" "tcp" "$dscp_force_tproxy_names" "tproxy"
-            tproxy_tcp_status=$?
-            if [ "$tproxy_tcp_status" -ne 0 ]; then
-                validate_dscp_force_listener "tproxy" "udp" "$dscp_force_tproxy_names" "tproxy"
-                tproxy_udp_status=$?
-                [ "$tproxy_udp_status" -ne 0 ] && return "$tproxy_udp_status"
-            fi
-
-            port_dscp_force_proxy="$dscp_force_found_port"
-            mode_dscp_force_proxy="tproxy"
-            network_dscp_force_proxy="$dscp_force_found_network"
-            port_dscp_force_proxy_tproxy="$dscp_force_found_port"
-            network_dscp_force_proxy_tproxy="$dscp_force_found_network"
-            dscp_force_proxy_status="active"
-            dscp_force_proxy_reason="listener '${dscp_force_found_tag}' найден: порт ${port_dscp_force_proxy}, network ${network_dscp_force_proxy}, proxy ${dscp_force_found_proxy}"
-            return 0
             ;;
         *)
             dscp_force_proxy_reason="функция не поддерживается для ${name_client}"
             return 1
             ;;
     esac
+
+    if [ "$redirect_status" -eq 2 ] || [ "$tproxy_status" -eq 2 ]; then
+        return 2
+    fi
+
+    if [ "$redirect_status" -eq 0 ]; then
+        network_dscp_force_proxy_redirect="tcp"
+    fi
+    if [ "$tproxy_status" -eq 0 ]; then
+        port_dscp_force_proxy_tproxy="$dscp_force_found_port"
+        if [ "$redirect_status" -eq 0 ]; then
+            network_dscp_force_proxy_tproxy="udp"
+        else
+            network_dscp_force_proxy_tproxy="$dscp_force_found_network"
+        fi
+    fi
+
+    if [ "$redirect_status" -eq 0 ] && [ "$tproxy_status" -eq 0 ]; then
+        mode_dscp_force_proxy="hybrid"
+        mode_proxy_full="Hybrid"
+        port_dscp_force_proxy="$port_dscp_force_proxy_tproxy"
+        dscp_force_proxy_reason="Hybrid DSCP 61: tcp -> redirect:${port_dscp_force_proxy_redirect}, ${network_dscp_force_proxy_tproxy} -> tproxy:${port_dscp_force_proxy_tproxy}"
+    elif [ "$redirect_status" -eq 0 ]; then
+        mode_dscp_force_proxy="redirect"
+        mode_proxy_full="Redirect"
+        port_dscp_force_proxy="$port_dscp_force_proxy_redirect"
+        dscp_force_proxy_reason="Redirect DSCP 61: tcp -> redirect:${port_dscp_force_proxy_redirect}"
+    elif [ "$tproxy_status" -eq 0 ]; then
+        mode_dscp_force_proxy="tproxy"
+        mode_proxy_full="TProxy"
+        port_dscp_force_proxy="$port_dscp_force_proxy_tproxy"
+        dscp_force_proxy_reason="TProxy DSCP 61: ${network_dscp_force_proxy_tproxy} -> tproxy:${port_dscp_force_proxy_tproxy}"
+    else
+        mode_proxy_full="Other"
+        dscp_force_proxy_reason="не найден подходящий inbound/listener для DSCP 61"
+        return 1
+    fi
+
+    network_dscp_force_proxy=$(normalize_network_list "$network_dscp_force_proxy_redirect $network_dscp_force_proxy_tproxy")
+    dscp_force_proxy_status="active"
+    return 0
 }
 
 configure_dscp_force_proxy() {
@@ -2568,6 +2584,7 @@ EOL
     inject_var name_app "$name_app"
     inject_var name_profile "$name_profile"
     inject_var mode_proxy "$mode_proxy"
+    inject_var mode_proxy_full "$mode_proxy_full"
     inject_var network_redirect "$network_redirect"
     inject_var network_tproxy "$network_tproxy"
     inject_var networks "$networks"
@@ -2823,10 +2840,16 @@ if proxy_status; then
 
     _xkeen_use_divert() {
         [ "$1" = "$table_tproxy" ] || return 1
-        [ -n "$port_tproxy" ] || return 1
-        case "$network_tproxy" in
-            *tcp*) return 0 ;;
-        esac
+        if [ -n "$port_tproxy" ]; then
+            case "$network_tproxy" in
+                *tcp*) return 0 ;;
+            esac
+        fi
+        if [ -n "$port_dscp_force_proxy_tproxy" ]; then
+            case "$network_dscp_force_proxy_tproxy" in
+                *tcp*) return 0 ;;
+            esac
+        fi
         return 1
     }
 
@@ -2956,8 +2979,12 @@ if proxy_status; then
         _ex_net="$2"
         _ex_dns_split="$3"
 
+        _ex_mode="$mode_proxy"
+        case "$_ex_chain" in
+            "${name_chain}_force") _ex_mode="$mode_proxy_full" ;;
+        esac
         if [ "$_ex_dns_split" = "true" ] && [ "$file_dns" = "true" ] && [ "$proxy_dns" = "on" ] && [ "$_ex_chain" != "${name_chain}_out" ]; then
-            case "$table/$mode_proxy" in
+            case "$table/$_ex_mode" in
                 mangle/TProxy)
                     ipt -A "$_ex_chain" -d "$_ex_net" -p tcp ! --dport $port_dns $comment -j RETURN >/dev/null 2>&1
                     ipt -A "$_ex_chain" -d "$_ex_net" -p udp ! --dport $port_dns $comment -j RETURN >/dev/null 2>&1
@@ -3122,18 +3149,18 @@ if proxy_status; then
             done
         fi
 
-        # DSCP force-proxy обрабатывается отдельной chain'ой xkeen_force в
-        # dedicated PREROUTING path'е соответствующей таблицы. Если не выйти
-        # здесь из обычной chain для тех же протоколов, пакет позже попадёт в
-        # штатный REDIRECT/TPROXY path и потеряет original dst.
-        if [ "$table" = "$table_redirect" ] && [ -n "$port_dscp_force_proxy_redirect" ] && [ -n "$dscp_force_proxy" ]; then
-            for net in $network_dscp_force_proxy_redirect; do
-                ipt -I "$chain" 1 -p "$net" -m dscp --dscp "$dscp_force_proxy" $comment -j RETURN >/dev/null 2>&1
+        # xkeen_full/DSCP force-proxy обрабатывается отдельной chain'ой
+        # xkeen_force. Выходим из основной chain по ВСЕМ протоколам force-mode:
+        # режимы xkeen и xkeen_full могут различаться, а REDIRECT/TPROXY
+        # основной политики не должен перехватить пакет раньше force-chain.
+        if [ -n "$policy_mark_full" ]; then
+            for net in $network_dscp_force_proxy; do
+                ipt -I "$chain" 1 -p "$net" -m connmark --mark "$policy_mark_full" $comment -j RETURN >/dev/null 2>&1
             done
         fi
 
-        if [ "$table" = "$table_tproxy" ] && [ -n "$port_dscp_force_proxy_tproxy" ] && [ -n "$dscp_force_proxy" ]; then
-            for net in $network_dscp_force_proxy_tproxy; do
+        if [ -n "$dscp_force_proxy" ]; then
+            for net in $network_dscp_force_proxy; do
                 ipt -I "$chain" 1 -p "$net" -m dscp --dscp "$dscp_force_proxy" $comment -j RETURN >/dev/null 2>&1
             done
         fi
@@ -3316,7 +3343,29 @@ if proxy_status; then
             done
         fi
 
+        # xkeen_full использует отдельный набор протоколов и собственный режим.
+        if [ -n "$policy_mark_full" ]; then
+            case "$table/$mode_proxy_full" in
+                nat/Redirect|nat/Hybrid)
+                    for force_net in $network_dscp_force_proxy_redirect; do
+                        set -- -m connmark --mark "$policy_mark_full" -m conntrack ! --ctstate INVALID -p "$force_net" $comment -j "${name_chain}_force"
+                        ipt -A PREROUTING "$@" >/dev/null 2>&1
+                    done
+                    ;;
+                mangle/TProxy|mangle/Hybrid)
+                    for force_net in $network_dscp_force_proxy_tproxy; do
+                        set -- -m connmark --mark "$policy_mark_full" -m conntrack ! --ctstate INVALID -p "$force_net" $comment -j "${name_chain}_force"
+                        ipt -A PREROUTING "$@" >/dev/null 2>&1
+                    done
+                    ;;
+            esac
+        fi
+
         for net in $networks; do
+            case "$table/$mode_proxy" in
+                nat/Redirect|nat/Hybrid|mangle/TProxy|mangle/Hybrid) ;;
+                *) continue ;;
+            esac
             if [ "$mode_proxy" = "Hybrid" ]; then
                 [ "$table" = "nat"    ] && [ "$net" != "tcp" ] && continue
                 [ "$table" = "mangle" ] && [ "$net" != "udp" ] && continue
@@ -3359,12 +3408,6 @@ if proxy_status; then
             done <<USER_POLICIES_EOF
 $user_policies
 USER_POLICIES_EOF
-
-            # Политика xkeen_full (принудительное проксирование)
-            if [ -n "$policy_mark_full" ]; then
-                set -- -m connmark --mark "$policy_mark_full" -m conntrack ! --ctstate INVALID -p "$net" $comment -j "${name_chain}_force"
-                ipt -A PREROUTING "$@" >/dev/null 2>&1
-            fi
 
             # Политика xkeen (стандартная)
             if [ -n "$policy_mark" ]; then
@@ -3509,15 +3552,44 @@ USER_POLICIES_EOF
     # уцелели, полная пересборка не нужна: только идемпотентные маршруты и
     # ре-синхронизация deny-MAC. Любое сомнение -> полная пересборка.
     _xkeen_hook_tables=""
-    [ -n "$port_tproxy" ] && _xkeen_hook_tables="$table_tproxy"
-    [ -n "$port_redirect" ] && [ "$table_redirect" != "$table_tproxy" ] && \
+    if [ "$mode_proxy" = "TProxy" ] || [ "$mode_proxy" = "Hybrid" ] || \
+       [ "$mode_proxy_full" = "TProxy" ] || [ "$mode_proxy_full" = "Hybrid" ]; then
+        _xkeen_hook_tables="$table_tproxy"
+    fi
+    if [ "$table_redirect" != "$table_tproxy" ] && \
+       { [ "$mode_proxy" = "Redirect" ] || [ "$mode_proxy" = "Hybrid" ] || \
+         [ "$mode_proxy_full" = "Redirect" ] || [ "$mode_proxy_full" = "Hybrid" ]; }; then
         _xkeen_hook_tables="$_xkeen_hook_tables $table_redirect"
+    fi
 
     _xkeen_table_intact() {
-        [ "$("$1" -w -t "$2" -S "$name_chain" 2>/dev/null | wc -l)" -gt 1 ] || return 1
-        "$1" -w -t "$2" -S PREROUTING 2>/dev/null | grep -q "$comment_tag" || return 1
-        if [ "$proxy_router" = "on" ]; then
-            "$1" -w -t "$2" -S OUTPUT 2>/dev/null | grep -q "$comment_tag" || return 1
+        _ti_bin="$1"; _ti_tbl="$2"
+        _ti_main=0; _ti_force=0
+
+        # Основная политика: есть ли в этой таблице цепочка $name_chain
+        case "$_ti_tbl/$mode_proxy" in
+            "$table_tproxy"/TProxy|"$table_tproxy"/Hybrid|"$table_redirect"/Redirect|"$table_redirect"/Hybrid) _ti_main=1 ;;
+        esac
+
+        # xkeen_full: цепочка ${name_chain}_force создаётся, только если
+        # режим подходит для таблицы И задан force-порт этой таблицы
+        # (те же условия, что у вызова и раннего return в add_force_ipt_rule)
+        case "$_ti_tbl/$mode_proxy_full" in
+            "$table_tproxy"/TProxy|"$table_tproxy"/Hybrid)
+                [ -n "$port_dscp_force_proxy_tproxy" ] && _ti_force=1 ;;
+            "$table_redirect"/Redirect|"$table_redirect"/Hybrid)
+                [ -n "$port_dscp_force_proxy_redirect" ] && _ti_force=1 ;;
+        esac
+
+        "$_ti_bin" -w -t "$_ti_tbl" -S PREROUTING 2>/dev/null | grep -q "$comment_tag" || return 1
+        if [ "$_ti_main" = 1 ]; then
+            [ "$("$_ti_bin" -w -t "$_ti_tbl" -S "$name_chain" 2>/dev/null | wc -l)" -gt 1 ] || return 1
+            if [ "$proxy_router" = "on" ]; then
+                "$_ti_bin" -w -t "$_ti_tbl" -S OUTPUT 2>/dev/null | grep -q "$comment_tag" || return 1
+            fi
+        fi
+        if [ "$_ti_force" = 1 ]; then
+            [ "$("$_ti_bin" -w -t "$_ti_tbl" -S "${name_chain}_force" 2>/dev/null | wc -l)" -gt 1 ] || return 1
         fi
         return 0
     }
@@ -3698,25 +3770,23 @@ USER_POLICIES_EOF
             proxy_ip="$ipv4_proxy"
             configure_route 4
         fi
-        if [ -n "$port_redirect" ] && [ -n "$port_tproxy" ]; then
-            for table in "$table_tproxy" "$table_redirect"; do
-                add_ipt_rule "$family" "$table" "$name_chain"
-                add_force_ipt_rule "$family" "$table" "${name_chain}_force"
+        for table in "$table_tproxy" "$table_redirect"; do
+            case "$table/$mode_proxy" in
+                mangle/TProxy|mangle/Hybrid|nat/Redirect|nat/Hybrid)
+                    add_ipt_rule "$family" "$table" "$name_chain"
+                    add_output "$family" "$table"
+                    ;;
+            esac
+            case "$table/$mode_proxy_full" in
+                mangle/TProxy|mangle/Hybrid|nat/Redirect|nat/Hybrid)
+                    add_force_ipt_rule "$family" "$table" "${name_chain}_force"
+                    ;;
+            esac
+            if { [ "$table" = "$table_redirect" ] && { [ "$mode_proxy" = "Redirect" ] || [ "$mode_proxy" = "Hybrid" ] || [ "$mode_proxy_full" = "Redirect" ] || [ "$mode_proxy_full" = "Hybrid" ]; }; } ||
+               { [ "$table" = "$table_tproxy" ] && { [ "$mode_proxy" = "TProxy" ] || [ "$mode_proxy" = "Hybrid" ] || [ "$mode_proxy_full" = "TProxy" ] || [ "$mode_proxy_full" = "Hybrid" ]; }; }; then
                 add_prerouting "$family" "$table"
-                add_output "$family" "$table"
-            done
-        elif [ -z "$port_redirect" ] && [ -n "$port_tproxy" ]; then
-            table="$table_tproxy"
-            add_ipt_rule "$family" "$table" "$name_chain"
-            add_force_ipt_rule "$family" "$table" "${name_chain}_force"
-            add_prerouting "$family" "$table"
-            add_output "$family" "$table"
-        elif [ -n "$port_redirect" ] && [ -z "$port_tproxy" ]; then
-            table="$table_redirect"
-            add_ipt_rule "$family" "$table" "$name_chain"
-            add_prerouting "$family" "$table"
-            add_output "$family" "$table"
-        fi
+            fi
+        done
 
         dns_redir "$family"
     done
@@ -4462,11 +4532,12 @@ proxy_start() {
             if [ -n "$policy_mark" ] && [ -z "$port_donor" ]; then
                 port_exclude=$(get_port_exclude)
             fi
-            if ! proxy_status && { [ -n "$port_donor" ] || [ -n "$port_exclude" ] || [ "$mode_proxy" = "TProxy" ] || [ "$mode_proxy" = "Hybrid" ]; }; then
+            if { [ -n "$dscp_force_proxy" ] || [ -n "$policy_mark_full" ]; } || { ! proxy_status && { [ -n "$port_donor" ] || [ -n "$port_exclude" ] || [ "$mode_proxy" = "TProxy" ] || [ "$mode_proxy" = "Hybrid" ]; }; }; then
                 get_modules
             fi
             configure_dscp_force_proxy
-            if [ "$mode_proxy" = "TProxy" ]; then
+            [ "$_modules_prepared" = "1" ] && check_tproxy_modules
+            if [ "$mode_proxy" = "TProxy" ] || [ "$mode_proxy_full" = "TProxy" ]; then
                 get_keenetic_port >/dev/null || {
                     proxy_stop
                     log_router "err" "Порт 443 занят сервисами Keenetic. Запуск в режиме TProxy невозможен"

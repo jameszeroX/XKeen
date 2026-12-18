@@ -38,7 +38,7 @@ Windows Registry Editor Version 5.00
 
 По умолчанию XKeen использует:
 
-- `61` - принудительная отправка трафика в отдельный transparent inbound/listener ядра проксирования
+- `61` - принудительная отправка трафика в отдельный transparent inbound/listener ядра проксирования. Тот же путь используется для политики Keenetic `xkeen_full`
 - `62` - исключение из проксирования (`direct/exclude`)
 - `63` - принудительное попадание трафика в обычную цепочку XKeen
 
@@ -48,20 +48,57 @@ Windows Registry Editor Version 5.00
 
 Каждое приложение требует отдельной политики.
 
-## DSCP 61: принудительное проксирование через отдельный inbound/listener
+## DSCP 61 и политика xkeen_full: принудительное проксирование через отдельный inbound/listener
 
-Метка `61` не отправляет трафик напрямую в обычные правила маршрутизации XKeen. Вместо этого XKeen перехватывает такой трафик и отправляет его в отдельный transparent inbound/listener. Дальше Xray выбирает outbound по `inboundTag`, а Mihomo — по `proxy` в listener.
+Метка `61` не отправляет трафик в обычные правила маршрутизации XKeen. Вместо этого XKeen перехватывает такой трафик и направляет его в отдельный transparent inbound/listener. Дальше Xray выбирает outbound по `inboundTag`, а Mihomo — по `proxy` в listener.
 
 Это позволяет принудительно отправлять трафик конкретного приложения через прокси, даже если обычные `routing.rules` Xray направили бы его в `direct`.
 
-Поддерживаются только режимы XKeen `TProxy` и `Hybrid`. В режиме `Redirect` функция не работает.
+### Политика xkeen_full
 
-- В режиме `TProxy` DSCP 61 использует отдельный `tproxy` inbound/listener.
-- В режиме `Hybrid` DSCP 61 повторяет общую модель XKeen: `TCP -> Redirect`, `UDP -> TProxy`.
+Тот же механизм используется для политики Keenetic `xkeen_full`: весь трафик устройств, которым назначена эта политика, направляется в те же inbound/listener, что и трафик с меткой `61`. Отдельных inbound'ов, правил маршрутизации и настроек для неё не требуется: force-путь описывается один раз и работает для обоих способов маркировки.
 
-Если в `Hybrid` настроен только отдельный `tproxy` inbound/listener без отдельного `redirect` inbound/listener для TCP, XKeen отключит DSCP 61 и покажет причину в `xkeen -dscp`.
+### Режим force-пути
 
-### Пример inbound и routing Xray для Hybrid
+Режим DSCP 61 и политики `xkeen_full` определяется **самими inbound/listener'ами force-пути** и не зависит от режима основной политики `xkeen`. Основная политика может работать, например, в `Hybrid`, а force-путь — в `TProxy`.
+
+| Найденные inbound/listener | Режим force-пути | Обработка трафика |
+|---|---|---|
+| `redirect` и `tproxy` | `Hybrid` | TCP → Redirect, UDP → TProxy |
+| только `tproxy` | `TProxy` | TCP и UDP (по `network` inbound'а) → TProxy |
+| только `redirect` | `Redirect` (экспериментальный) | TCP → Redirect. UDP force-путём не обрабатывается |
+
+> **Режим `Redirect` экспериментальный и не рекомендован для обычного использования.** Redirect не поддерживает UDP, поэтому UDP-трафик с меткой `61` и устройств с политикой `xkeen_full` не попадает в force-путь. Это нарушает концепцию полного проксирования: часть трафика (QUIC/HTTP3, голосовые сервисы, игры, DNS по UDP и т. п.) пойдёт мимо выбранного прокси-маршрута. Для полного проксирования используйте `Hybrid` или `TProxy`.
+
+Особенности:
+
+- Если в `Hybrid` задан только `tproxy` inbound/listener без `redirect`, force-путь работает в режиме `TProxy`: и TCP, и UDP идут через TProxy (при условии, что inbound принимает оба протокола).
+- Режимы `TProxy` и `Hybrid` требуют модулей ядра `xt_TPROXY` и `xt_socket`. Если они нужны хотя бы одной из политик (основной или force-пути), XKeen проверяет их наличие при запуске.
+- Трафик force-пути не перехватывается основной политикой XKeen, даже если режимы политик различаются.
+- Для всех режимов force-пути используются общие метка и таблица маршрутизации XKeen. Отдельная таблица для `xkeen_full` не создаётся.
+
+Текущий режим и причина отказа (если force-путь не активен) показывает `xkeen -dscp`.
+
+### Имена inbound/listener
+
+XKeen не использует хардкод порта и определяет его автоматически по имени (тегу):
+
+| Назначение | Имена (в порядке поиска) |
+|---|---|
+| Redirect (TCP) | `force-proxy-redirect`, `force-proxy` |
+| TProxy | `force-proxy-tproxy`, `force-proxy` |
+
+Общее имя `force-proxy` подходит для одного inbound/listener: XKeen определяет его тип по настройкам. Для `Hybrid` нужны два отдельных объекта с разными именами. Раздельные имена проще читать и диагностировать, поэтому они рекомендуются в любом режиме.
+
+Порт `1191` в примерах приведён только для иллюстрации.
+
+Правило роутинга пользователь добавляет самостоятельно. XKeen не изменяет автоматически `routing.rules` и `outbounds`.
+
+### Примеры для Xray
+
+Примечание: примеры рассчитаны на актуальное ядро Xray-core (`"protocol": "tunnel"`, `"allowedNetwork"`). Для старого ядра замените на `"protocol": "dokodemo-door"` и `"network"`.
+
+#### Hybrid
 
 ```json
     {
@@ -94,7 +131,7 @@ Windows Registry Editor Version 5.00
       }
 ```
 
-### Пример inbound и routing Xray для TProxy
+#### TProxy
 
 ```json
     {
@@ -118,17 +155,11 @@ Windows Registry Editor Version 5.00
       }
 ```
 
-Примечание: в инструкции используются параметры для актуального ядра Xray-core: `"protocol": "tunnel"`, `"allowedNetwork": "tcp,udp"`. Если используете старое ядро, замените их на совместимые: `"protocol": "dokodemo-door"`, `"network": "tcp,udp"`.
+### Примеры для Mihomo
 
-Порт `1191` приведён только для примера. XKeen не использует хардкод порта и определяет его автоматически по inbound'ам `force-proxy-redirect` и `force-proxy-tproxy`.
+`proxy` можно указать прямо в listener либо через правило `IN-NAME,<listener>,<proxy>` в `rules`. XKeen включает force-путь для Mihomo только если для каждого нужного listener'а найден корректный `type`, валидный `port` и задан `proxy` одним из этих способов. Имена `ProxyTCP`, `ProxyUDP`, `ProxyTCPUDP` должны совпадать с именами существующих исходящих прокси или proxy-group в конфигурации Mihomo.
 
-Также поддерживается компактный вариант с общим тегом `force-proxy`, но раздельные теги проще для чтения и диагностики.
-
-Правило роутинга пользователь добавляет самостоятельно. XKeen не изменяет автоматически `routing.rules` и `outbounds`.
-
-Для режима `TProxy` достаточно отдельного inbound'а `tproxy`. Для режима `Hybrid` нужен полноценный split force-path: `redirect` для TCP и `tproxy` для UDP.
-
-### Пример listener Mihomo для Hybrid
+#### Hybrid
 
 ```yaml
 listeners:
@@ -160,7 +191,9 @@ rules:
   - IN-NAME,force-proxy-redirect,ProxyTCP
 ```
 
-### Пример listener Mihomo для TProxy
+Для `Hybrid` правило `IN-NAME` должно быть задано отдельно для каждого listener'а.
+
+#### TProxy
 
 ```yaml
 listeners:
@@ -184,14 +217,6 @@ rules:
   - IN-NAME,force-proxy,ProxyTCPUDP
 ```
 
-Для режима `TProxy` достаточно listener `force-proxy` или `force-proxy-tproxy`. Для режима `Hybrid` нужны оба listener'а.
-
-`ProxyTCP`, `ProxyUDP` или `ProxyTCPUDP` должны быть именами существующих исходящих прокси или proxy-group в конфигурации Mihomo.
-
-`proxy` можно указывать либо прямо в listener, либо через правило `IN-NAME,<listener>,<proxy>` в `rules`. XKeen включает `DSCP 61` для Mihomo только если для каждого нужного listener'а найден корректный `type`, валидный `port` и задан `proxy` — либо прямо в listener, либо через `IN-NAME`.
-
-Для `Hybrid` это правило должно быть задано отдельно для каждого listener'а, например `force-proxy-redirect` и `force-proxy-tproxy`. Для режима `TProxy` тот же подход работает с `force-proxy` или `force-proxy-tproxy`.
-
 ### Маркировка трафика в Windows
 
-Для приложений Windows можно использовать QoS Policy, задавая нужную DSCP-метку конкретному исполняемому файлу. Для `DSCP 61` это позволяет принудительно отправлять трафик приложения через выбранный прокси-маршрут Xray.
+Для приложений Windows можно использовать QoS Policy, задавая нужную DSCP-метку конкретному исполняемому файлу. Для `DSCP 61` это позволяет принудительно отправлять трафик приложения через выбранный прокси-маршрут. Для всех устройств целиком используйте политику `xkeen_full`.
