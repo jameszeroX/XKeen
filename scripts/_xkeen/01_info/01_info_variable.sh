@@ -4,6 +4,7 @@
 current_datetime=$(date +"%Y-%m-%d_%H-%M")
 xkeen_current_version="2.3"
 xkeen_build="Beta"
+xkeen_installed_build="Beta"
 build_timestamp=""
 
 # -------------------------------------

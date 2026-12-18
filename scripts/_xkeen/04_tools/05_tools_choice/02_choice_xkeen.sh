@@ -42,6 +42,15 @@ choice_channel_xkeen() {
 change_channel_xkeen() {
     echo
     if [ "$choice_build" = "Stable" ]; then
+        # Сохраняем канал фактически установленной сборки до перезаписи xkeen_build:
+        # после переключения на Stable сравнение версий (-uk) должно видеть, что на роутере осталась dev-сборка
+        if [ "$xkeen_build" != "Stable" ]; then
+            if grep -q '^xkeen_installed_build=' "$xkeen_var_file"; then
+                sed -i 's/^xkeen_installed_build="[^"]*"/xkeen_installed_build="'"$xkeen_build"'"/' "$xkeen_var_file"
+            else
+                sed -i '/^xkeen_build=/i xkeen_installed_build="'"$xkeen_build"'"' "$xkeen_var_file"
+            fi
+        fi
         sed -i 's/^xkeen_build="[^"]*"/xkeen_build="Stable"/' "$xkeen_var_file"
         if grep -q '^xkeen_build="Stable"$' "$xkeen_var_file"; then
             echo -e "  Канал получения обновлений ${yellow}XKeen${reset} переключен на ${green}стабильную ветку${reset}"

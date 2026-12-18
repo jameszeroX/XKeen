@@ -47,7 +47,13 @@ info_version_xkeen() {
 # Функция для сравнения версий XKeen
 info_compare_xkeen() {
     if [ "$xkeen_current_version" = "$xkeen_github_version" ]; then
-        info_compare_xkeen="actual"
+        # Одинаковые версии считаются актуальными только при совпадении каналов.
+        # В стабильном канале dev-сборка той же версии заменяется на стабильную сборку безусловно
+        if [ "$xkeen_build" = "Stable" ] && [ "${xkeen_installed_build:-Stable}" != "Stable" ]; then
+            info_compare_xkeen="update"
+        else
+            info_compare_xkeen="actual"
+        fi
     else
         info_compare_xkeen="update"
     fi

@@ -830,6 +830,13 @@ while [ $# -gt 0 ]; do
                 if [ "$info_compare_xkeen" = "actual" ]; then
                     echo "  Нет доступных обновлений XKeen"
                     exit 0
+                elif [ "$xkeen_current_version" = "$xkeen_github_version" ]; then
+                    # Версии совпадают, но установлена dev-сборка:
+                    # заменяем её стабильной сборкой того же номера версии
+                    echo -e "  Установлена сборка канала разработки (${yellow}${xkeen_installed_build:-Beta}${reset})"
+                    echo -e "  Выполняется переход на стабильную сборку ${yellow}XKeen $xkeen_github_version${reset}"
+                    echo
+                    download_func="download_xkeen"
                 else
                     echo -e "  Найдена новая версия ${yellow}XKeen${reset}"
                     download_func="download_xkeen"
