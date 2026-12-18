@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-18 08:12:12 MSK)
+
+Сборка из [`ceb2b84`](https://github.com/jameszeroX/XKeen/commit/ceb2b84ba348a00db2612e3e31baa141b80e166b).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/3f11318e4d51b54590494000765295d59169d5fc/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`96ab291...ceb2b84`](https://github.com/jameszeroX/XKeen/compare/96ab291b0b5703e947b7283a40db0d895b850418...ceb2b84ba348a00db2612e3e31baa141b80e166b).
+
+###### Коммиты
+
+- Feat: независимый режим xkeen_full/DSCP 61 ([`ceb2b84`](https://github.com/jameszeroX/XKeen/commit/ceb2b84ba348a00db2612e3e31baa141b80e166b)) — jameszeroX
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-17 13:03:36 MSK)
 
 Сборка из [`2f8bae1`](https://github.com/jameszeroX/XKeen/commit/2f8bae15c5aaf59bc3b94649699a4799e77ceb06).
