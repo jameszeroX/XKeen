@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-18 12:00:00 MSK)
+
+Сборка из [`6084cdf`](https://github.com/jameszeroX/XKeen/commit/6084cdfb3b331bc7801abca9db6208c9138c1460).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/d055f4384851b086222cd302dff1f7b8842754ed/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`3f11318...6084cdf`](https://github.com/jameszeroX/XKeen/compare/3f11318e4d51b54590494000765295d59169d5fc...6084cdfb3b331bc7801abca9db6208c9138c1460).
+
+###### Коммиты
+
+- Fix: replace dev build with stable on same version ([`6084cdf`](https://github.com/jameszeroX/XKeen/commit/6084cdfb3b331bc7801abca9db6208c9138c1460)) — jameszeroX
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-18 08:12:12 MSK)
 
 Сборка из [`ceb2b84`](https://github.com/jameszeroX/XKeen/commit/ceb2b84ba348a00db2612e3e31baa141b80e166b).
