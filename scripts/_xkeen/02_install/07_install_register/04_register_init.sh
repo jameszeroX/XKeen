@@ -4045,8 +4045,12 @@ $set
                 # before treating a missing set as a cleanup failure.
                 ipset list "$set" >/dev/null 2>&1 || continue
             fi
-            if ! ipset flush "$set" >/dev/null 2>&1 || ! ipset destroy "$set" >/dev/null 2>&1; then
+            if ! ipset flush "$set" >/dev/null 2>&1; then
                 _cf_failed=1
+            else
+                # Внешний netfilter-хук (например пользовательский фильтр) может держать refcount на ipset.
+                # Когда правила самого XKeen уже сняты и proxy.sh обнулён, отказ destroy не должен срывать stop/restart.
+                ipset destroy "$set" >/dev/null 2>&1 || true
             fi
         done
     fi
