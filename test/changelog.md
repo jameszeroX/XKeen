@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-20 14:41:39 MSK)
+
+Сборка из [`e7789d3`](https://github.com/jameszeroX/XKeen/commit/e7789d3687e589267378ed548ee14befe8b38ed8).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/6f826449801deff40952627043678a39948abfb2/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`d055f43...e7789d3`](https://github.com/jameszeroX/XKeen/compare/d055f4384851b086222cd302dff1f7b8842754ed...e7789d3687e589267378ed548ee14befe8b38ed8).
+
+###### Коммиты
+
+- fix: do not fail clean_firewall when ipset destroy is blocked externally ([`e7789d3`](https://github.com/jameszeroX/XKeen/commit/e7789d3687e589267378ed548ee14befe8b38ed8)) — Dmitry Avdonkin
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-18 12:00:00 MSK)
 
 Сборка из [`6084cdf`](https://github.com/jameszeroX/XKeen/commit/6084cdfb3b331bc7801abca9db6208c9138c1460).
