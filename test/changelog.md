@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-21 08:25:53 MSK)
+
+Сборка из [`ee05224`](https://github.com/jameszeroX/XKeen/commit/ee052242f4abb08ac454aff8d22dccee952794fd).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/9d76d5c0c300b4da5aae2b95fe05241ab69054a3/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`6f82644...ee05224`](https://github.com/jameszeroX/XKeen/compare/6f826449801deff40952627043678a39948abfb2...ee052242f4abb08ac454aff8d22dccee952794fd).
+
+###### Коммиты
+
+- fix: экранирование вывода, гонки замков и устойчивый разбор данных ([`ee05224`](https://github.com/jameszeroX/XKeen/commit/ee052242f4abb08ac454aff8d22dccee952794fd)) — jameszeroX
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-20 14:41:39 MSK)
 
 Сборка из [`e7789d3`](https://github.com/jameszeroX/XKeen/commit/e7789d3687e589267378ed548ee14befe8b38ed8).
