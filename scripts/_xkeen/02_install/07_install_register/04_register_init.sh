@@ -143,6 +143,10 @@ log_warning_terminal() { _warn_gap=1; echo -e "\n${yellow}Предупрежде
 flush_warn_gap() { [ -n "$_warn_gap" ] && echo; _warn_gap=""; return 0; }
 log_error_terminal() { echo -e "\n${red}Ошибка${reset}: $1" >&2; exit 1; }
 
+_xkeen_esc() {
+    printf '%s' "$1" | sed 's/\\/\\\\/g'
+}
+
 # Runtime state must stay in tmpfs, but must never be created in a
 # world-writable location.  Recreate a squatted or incorrectly-modeled dir.
 _xkeen_secure_rundir() {
@@ -230,13 +234,15 @@ _acquire_coldstart_guard() {
         return 0
     fi
     _gpid=$(cat "$xkeen_rundir/coldstart.lock.d/pid" 2>/dev/null)
+    if [ -z "$_gpid" ]; then
+        usleep 100000 2>/dev/null || sleep 1
+        _gpid=$(cat "$xkeen_rundir/coldstart.lock.d/pid" 2>/dev/null)
+    fi
     if [ -n "$_gpid" ] && kill -0 "$_gpid" 2>/dev/null; then
         return 1
     fi
-    # PID is written together with mkdir.  A guard without it is stale, not a
-    # permanent denial of service.
-    # PID exists but its process died → reclaim stale guard.
-    # Реcheck перед rm -rf: между чтением протухшего pid выше и этой строкой
+    # Замок с пустым pid после ожидания или с мёртвым владельцем — stale.
+    # Recheck перед rm -rf: между чтением протухшего pid выше и этой строкой
     # другой процесс мог успеть сделать свой mkdir+printf — не сносим чужой
     # свежий lock.
     [ "$(cat "$xkeen_rundir/coldstart.lock.d/pid" 2>/dev/null)" = "$_gpid" ] || return 1
@@ -261,8 +267,12 @@ cmd_status() {
     if proxy_status; then
         mode_proxy=""
         if [ -f "$file_netfilter_hook" ]; then
-            mode_proxy=$(grep '^mode_proxy=' "$file_netfilter_hook" | awk -F"=" '{print $2}' | tr -d "'" 2>/dev/null)
+            mode_proxy=$(awk '/^mode_proxy=/{ v = $0; sub(/^mode_proxy=/, "", v); gsub(/['\''"]/, "", v); print v; exit }' "$file_netfilter_hook" 2>/dev/null)
         fi
+        case "$mode_proxy" in
+            TProxy|Redirect|Hybrid) ;;
+            *) mode_proxy="Other" ;;
+        esac
         [ -z "$mode_proxy" ] && mode_proxy="Other"
         echo -e "  ${yellow}XKeen${reset} ${green}запущен${reset} в режиме ${light_blue}$mode_proxy${reset} на ядре ${yellow}$core_title${reset}"
         return 0
@@ -356,7 +366,9 @@ _policy_name_warn=""
 # и без управляющих символов (в т.ч. перевода строки).
 _is_valid_policy_name() {
     [ -n "$1" ] || return 1
-    case "$1" in *"|"*) return 1 ;; esac
+    case "$1" in
+        *"|"*|*\\*) return 1 ;;
+    esac
     [ "$(printf '%s' "$1" | tr -d '\000-\037\177')" = "$1" ]
 }
 
@@ -615,7 +627,7 @@ print_policy_info() {
     if [ "$found" = "yes" ]; then
 
         if [ "$has_custom" = "yes" ]; then
-            custom_names=$(echo "$user_policies" | cut -d'|' -f1 | tr '\n' ',' | sed 's/,$//; s/,/, /g')
+            custom_names=$(echo "$user_policies" | cut -d'|' -f1 | tr '\n' ',' | sed 's/,$//; s/,/, /g; s/\\/\\\\/g')
             policies="${name_policy}, ${custom_names}"
 
             detail_list=""
@@ -628,6 +640,8 @@ print_policy_info() {
             fi
 
             custom_details=$(echo "$user_policies" | while IFS='|' read -r p_name p_mark p_mode p_ports; do
+                p_name=$(_xkeen_esc "$p_name")
+                p_ports=$(_xkeen_esc "$p_ports")
                 if [ "$p_mode" = "none" ]; then
                     echo "  - ${yellow}$p_name${reset} только метка (PBR), без перехвата клиентов"
                 elif [ "$p_mode" = "include" ]; then
@@ -708,14 +722,9 @@ json_get_ports() { [ -n "$api_port_json" ] && printf '%s' "$api_port_json" | jq 
 
 # Получение ssl порта Keenetic
 get_keenetic_port() {
-    ports=""
-    ports=$(json_get_ports)
-    case " $ports " in
-        *" 443 "*) return 1 ;;
-    esac
-    [ -n "$ports" ] || return 1
-    echo "$ports"
-    return 0
+    port=$(json_get_ports)
+    [ -n "$port" ] && [ "$port" != "443" ] || return 1
+    echo "$port"
 }
 
 check_ipv6_active() {
@@ -792,7 +801,7 @@ format_routing_mark_items() {
     mark_label="$2"
     raw_items="$3"
 
-    printf '%b\n' "$raw_items" | awk -F '\t' -v item_label="$item_label" -v mark_label="$mark_label" '
+    printf '%s\n' "$raw_items" | awk -F '\t' -v item_label="$item_label" -v mark_label="$mark_label" '
         NF == 0 || seen[$0]++ { next }
         {
             status = ($2 == "" ? mark_label " отсутствует" : "найден " mark_label " " $2)
@@ -884,18 +893,7 @@ build_allowed_policy_marks() {
 }
 
 format_allowed_marks_display() {
-    printf '%s\n' "$1" | tr ' ' '\n' | awk '
-        NF && !seen[$0]++ {
-            if (out != "") {
-                out = out ", " $0
-            } else {
-                out = $0
-            }
-        }
-        END {
-            print out
-        }
-    '
+    printf '%s\n' "$1" | awk '{ for (i = 1; i <= NF; i++) if (!seen[$i]++) out = (out == "") ? $i : out ", " $i } END { print out }'
 }
 
 format_single_line_error() {
@@ -1152,7 +1150,7 @@ validate_client_routing_mark() {
     fi
 
     if [ -n "$validation_errors" ]; then
-        validation_list=$(printf "%b\n" "$validation_errors" | awk '!seen[$0]++ {print "  - " $0}')
+        validation_list=$(_xkeen_esc "$(printf '%s\n' "$validation_errors" | awk '!seen[$0]++ {print "  - " $0}')")
         error_details="${error_details}
 
   Не удалось полностью проверить конфигурацию:
@@ -1160,7 +1158,7 @@ ${light_blue}${validation_list}${reset}"
     fi
 
     if [ -n "$bad_items" ]; then
-        bad_list=$(format_routing_mark_items "$item_label" "$mark_msg" "$bad_items")
+        bad_list=$(_xkeen_esc "$(format_routing_mark_items "$item_label" "$mark_msg" "$bad_items")")
         error_details="${error_details}
 
   Проблемные ${item_label_plural}:
@@ -2242,7 +2240,7 @@ get_exclude_ip4() {
     # Получаем провайдерский IPv4
     ipv4_eth=$(ip -o route get 77.88.8.8 2>/dev/null | sed -n 's/.*src \([^ ]*\).*/\1/p')
     [ -n "$ipv4_eth" ] && ipv4_eth="${ipv4_eth}/32"
-    echo "${ipv4_eth} ${ipv4_exclude}" | tr ' ' '\n' | awk '!seen[$0]++' | tr '\n' ' ' | sed 's/^ //; s/ $//'
+    printf '%s %s\n' "${ipv4_eth}" "${ipv4_exclude}" | awk '{ for (i = 1; i <= NF; i++) if (!seen[$i]++) { printf "%s%s", sep, $i; sep = " " } }'
 }
 
 # Получение исключений IPv6. Результат — в глобальных переменных:
@@ -4224,12 +4222,21 @@ info_health_binary() {
     fi
 }
 
-
 _release_coldstart_guard() {
     _gpid=$(cat "$xkeen_rundir/coldstart.lock.d/pid" 2>/dev/null)
-    [ -z "$_gpid" ] || [ "$_gpid" = "$$" ] || return 0
-    rm -rf "$xkeen_rundir/coldstart.lock.d"
-    rm -f "$xkeen_rundir/coldstart.lock"
+    if [ -z "$_gpid" ] || [ "$_gpid" = "$$" ]; then
+        rm -rf "$xkeen_rundir/coldstart.lock.d"
+        rm -f "$xkeen_rundir/coldstart.lock"
+        return 0
+    fi
+    # Владелец мёртв (например, после emergency_clear, где $$ — это hook,
+    # а не cold_start): замок протух, чистим, а не оставляем до следующего
+    # _acquire. Живого чужого владельца не трогаем.
+    if ! kill -0 "$_gpid" 2>/dev/null; then
+        rm -rf "$xkeen_rundir/coldstart.lock.d"
+        rm -f "$xkeen_rundir/coldstart.lock"
+    fi
+    return 0
 }
 
 # Защита от параллельного входа в proxy_start/proxy_stop из двух
@@ -4246,6 +4253,13 @@ _acquire_proxy_mutex() {
     _mpid=$(cat "$xkeen_rundir/proxy.mutex.d/pid" 2>/dev/null)
     if [ "$_mpid" = "$$" ]; then
         return 2
+    fi
+    if [ -z "$_mpid" ]; then
+        usleep 100000 2>/dev/null || sleep 1
+        _mpid=$(cat "$xkeen_rundir/proxy.mutex.d/pid" 2>/dev/null)
+        if [ "$_mpid" = "$$" ]; then
+            return 2
+        fi
     fi
     if [ -n "$_mpid" ] && kill -0 "$_mpid" 2>/dev/null; then
         return 1
@@ -4454,7 +4468,7 @@ proxy_start() {
         fi
     fi
     if [ "$_ps_mutex_rc" -eq 0 ]; then
-        trap '_release_proxy_mutex; trap - INT TERM HUP' INT TERM HUP
+        trap '_release_proxy_mutex; trap - INT TERM HUP EXIT' INT TERM HUP EXIT
     fi
     start_manual="$1"
     if [ "$start_manual" = "on" ] || [ "$start_auto" = "on" ]; then
@@ -4491,6 +4505,7 @@ proxy_start() {
         fi
         policy_mark_full=$(get_policy_mark "$name_policy_full")
         user_policies=$(resolve_user_policies)
+        user_policies=$(printf '%s' "$user_policies" | tr -d '\r')
         # Метки ВСЕХ найденных политик (в т.ч. PBR-only) нужны хуку для bypass
         # в xkeen_out независимо от того, будет ли user_policies обнулён ниже
         # (политика xkeen не найдена -> перехват клиентов кастомных политик
@@ -4562,7 +4577,7 @@ proxy_start() {
                 _release_coldstart_guard
                 if [ "$_ps_mutex_rc" -eq 0 ]; then
                     _release_proxy_mutex
-                    trap - INT TERM HUP
+                    trap - INT TERM HUP EXIT
                 fi
                 return 1
             fi
@@ -4573,7 +4588,7 @@ proxy_start() {
                 _release_coldstart_guard
                 if [ "$_ps_mutex_rc" -eq 0 ]; then
                     _release_proxy_mutex
-                    trap - INT TERM HUP
+                    trap - INT TERM HUP EXIT
                 fi
                 return 1
             fi
@@ -4648,7 +4663,7 @@ proxy_start() {
                         _release_coldstart_guard
                         if [ "$_ps_mutex_rc" -eq 0 ]; then
                             _release_proxy_mutex
-                            trap - INT TERM HUP
+                            trap - INT TERM HUP EXIT
                         fi
                         return 1
                     fi
@@ -4659,7 +4674,7 @@ proxy_start() {
                         _release_coldstart_guard
                         if [ "$_ps_mutex_rc" -eq 0 ]; then
                             _release_proxy_mutex
-                            trap - INT TERM HUP
+                            trap - INT TERM HUP EXIT
                         fi
                         return 1
                     fi
@@ -4713,7 +4728,7 @@ proxy_start() {
                     fi
                     if [ "$_ps_mutex_rc" -eq 0 ]; then
                         _release_proxy_mutex
-                        trap - INT TERM HUP
+                        trap - INT TERM HUP EXIT
                     fi
                     return 0
                 fi
@@ -4731,7 +4746,7 @@ proxy_start() {
     fi
     if [ "$_ps_mutex_rc" -eq 0 ]; then
         _release_proxy_mutex
-        trap - INT TERM HUP
+        trap - INT TERM HUP EXIT
     fi
 }
 
@@ -4790,7 +4805,7 @@ proxy_stop() {
         fi
     fi
     if [ "$_pstop_mutex_rc" -eq 0 ]; then
-        trap '_release_proxy_mutex; trap - INT TERM HUP' INT TERM HUP
+        trap '_release_proxy_mutex; trap - INT TERM HUP EXIT' INT TERM HUP EXIT
     fi
     if ! proxy_status; then
         echo -e "  ${yellow}XKeen${reset} ${red}не запущен${reset}"
@@ -4798,7 +4813,7 @@ proxy_stop() {
             log_error_terminal "Не удалось очистить правила firewall; состояние остановки не изменено"
             if [ "$_pstop_mutex_rc" -eq 0 ]; then
                 _release_proxy_mutex
-                trap - INT TERM HUP
+                trap - INT TERM HUP EXIT
             fi
             return 1
         fi
@@ -4813,7 +4828,7 @@ proxy_stop() {
                 log_error_terminal "Не удалось очистить правила firewall; работающий прокси оставлен без изменений"
                 if [ "$_pstop_mutex_rc" -eq 0 ]; then
                     _release_proxy_mutex
-                    trap - INT TERM HUP
+                    trap - INT TERM HUP EXIT
                 fi
                 return 1
             fi
@@ -4840,7 +4855,7 @@ proxy_stop() {
                 _release_coldstart_guard
                 if [ "$_pstop_mutex_rc" -eq 0 ]; then
                     _release_proxy_mutex
-                    trap - INT TERM HUP
+                    trap - INT TERM HUP EXIT
                 fi
                 return 0
             fi
@@ -4851,7 +4866,7 @@ proxy_stop() {
     fi
     if [ "$_pstop_mutex_rc" -eq 0 ]; then
         _release_proxy_mutex
-        trap - INT TERM HUP
+        trap - INT TERM HUP EXIT
     fi
 }
 
@@ -4875,7 +4890,7 @@ case "$1" in
     restart)
         _rs_fail=0
         if [ "$killswitch" = "on" ] && [ -f "$file_netfilter_hook" ]; then
-            _rs_mode=$(grep '^mode_proxy=' "$file_netfilter_hook" | awk -F"=" '{print $2}' | tr -d "'" 2>/dev/null)
+            _rs_mode=$(awk '/^mode_proxy=/{ v = $0; sub(/^mode_proxy=/, "", v); gsub(/['\''"]/, "", v); print v; exit }' "$file_netfilter_hook" 2>/dev/null)
             if [ -n "$_rs_mode" ] && [ "$_rs_mode" != "Other" ]; then
                 get_ipver_support
                 _ks_load_marks_from_hook
