@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-21 21:13:13 MSK)
+
+Сборка из [`f1c8cc6`](https://github.com/jameszeroX/XKeen/commit/f1c8cc6093f57168cdfbbac60805bee3c1abad9e).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/1bd2be1fbdccabd0dea845a9c738eb47f2091a15/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`9d76d5c...f1c8cc6`](https://github.com/jameszeroX/XKeen/compare/9d76d5c0c300b4da5aae2b95fe05241ab69054a3...f1c8cc6093f57168cdfbbac60805bee3c1abad9e).
+
+###### Коммиты
+
+- Не перезапускать ядро после -ug, когда это не требуется ([`f1c8cc6`](https://github.com/jameszeroX/XKeen/commit/f1c8cc6093f57168cdfbbac60805bee3c1abad9e)) — jameszeroX
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-21 08:25:53 MSK)
 
 Сборка из [`ee05224`](https://github.com/jameszeroX/XKeen/commit/ee052242f4abb08ac454aff8d22dccee952794fd).
