@@ -782,7 +782,7 @@ while [ $# -gt 0 ]; do
                 update_user_geofiles || geofile_update_status=1
                 install_geoipset update || geofile_update_status=1
 
-                if ! restart_active_proxy_after_geofile_update; then
+                if [ "$geofile_update" = "true" ] && ! grep -q 'name_client="mihomo"' "$initd_file" && ! restart_active_proxy_after_geofile_update; then
                     echo -e "  ${red}Ошибка${reset}: базы обновлены, но перезапуск XKeen завершился ошибкой"
                     exit 1
                 fi
