@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-22 07:52:42 MSK)
+
+Сборка из [`3bc88fe`](https://github.com/jameszeroX/XKeen/commit/3bc88fe7927f488b4a6a706d320c1a72547eb912).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/794a2853fbb72c0849fb5f90bd2e226764debe63/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`1bd2be1...3bc88fe`](https://github.com/jameszeroX/XKeen/compare/1bd2be1fbdccabd0dea845a9c738eb47f2091a15...3bc88fe7927f488b4a6a706d320c1a72547eb912).
+
+###### Коммиты
+
+- fix: Kill-switch — state-файл ks.hold, валидация марок, устранение гонок ([`3bc88fe`](https://github.com/jameszeroX/XKeen/commit/3bc88fe7927f488b4a6a706d320c1a72547eb912)) — jameszeroX
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-21 21:13:13 MSK)
 
 Сборка из [`f1c8cc6`](https://github.com/jameszeroX/XKeen/commit/f1c8cc6093f57168cdfbbac60805bee3c1abad9e).
