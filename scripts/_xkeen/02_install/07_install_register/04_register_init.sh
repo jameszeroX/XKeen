@@ -2563,6 +2563,7 @@ _xkeen_secure_rundir() {
 }
 _xkeen_rundir=$(_xkeen_secure_rundir) || exit 1
 [ -f "$_xkeen_rundir/ready" ] || exit 0
+[ -f "$_xkeen_rundir/ks.hold" ] && exit 0
 case "${table:-}" in filter|raw) exit 0 ;; esac
 EOL
 
@@ -2720,6 +2721,9 @@ if proxy_status; then
         usleep 100000 2>/dev/null || sleep 1
     done
     [ -n "$_xkeen_lock_owned" ] || exit 0
+    # Повторная проверка под lock: enable_killswitch пишет ks.hold до снятия
+    # lock, поэтому прогон, ждавший замок, увидит его здесь (trap EXIT снимет lock).
+    [ -f "$_xkeen_rundir/ks.hold" ] && exit 0
 
     # Динамическая синхронизация ipset с deny-MAC из hotspot API.
     # Закрывает обход built-in политики «Без доступа в интернет» при включенном
@@ -4008,6 +4012,14 @@ EOF
         done
     done
 
+    # Kill-switch сносится вместе с прокси-правилами (stop, ветка «не-proxy»,
+    # emergency_clear): снимаем state-файл хука, чтобы netfilter-хук снова
+    # мог применять прокси-набор. При hold (keep_killswitch="on", путь
+    # restart) цепочка сохраняется — и файл остаётся на месте.
+    if [ "$keep_killswitch" != "on" ]; then
+        rm -f "$xkeen_rundir/ks.hold"
+    fi
+
     if command -v ip >/dev/null 2>&1; then
         for family in 4 6; do
             while ip -"$family" rule del fwmark "$table_mark" lookup "$table_id" >/dev/null 2>&1; do :; done
@@ -4325,6 +4337,25 @@ enable_killswitch() {
         _ks_user_marks=$(printf '%s\n' "$user_policies" | awk -F'|' '$2 != "" && $3 != "none" {print "0x"$2}')
         _ks_marks="$_ks_marks $_ks_user_marks"
     fi
+    _ks_marks=$(printf '%s\n' $_ks_marks | awk '!seen[$0]++' | tr '\n' ' ')
+    _ks_valid=""
+    _ks_badmark=0
+    for _ks_mark in $_ks_marks; do
+        case "$_ks_mark" in
+            0[xX]) _ks_bad=1 ;;
+            0[xX]*[!0-9A-Fa-f]*) _ks_bad=1 ;;
+            0[xX]*) _ks_bad=0 ;;
+            *[!0-9]*) _ks_bad=1 ;;
+            *) _ks_bad=0 ;;
+        esac
+        if [ "$_ks_bad" -eq 1 ]; then
+            log_router "err" "Kill-switch: некорректный mark '$_ks_mark' — пропущен"
+            _ks_badmark=1
+        else
+            _ks_valid="$_ks_valid $_ks_mark"
+        fi
+    done
+    _ks_marks=$_ks_valid
     [ -n "$(printf '%s' "$_ks_marks" | tr -d ' ')" ] || {
         log_router "warn" "Kill-switch не установлен: нет policy-mark для безопасной выборки трафика"
         return 1
@@ -4333,7 +4364,8 @@ enable_killswitch() {
     _acquire_nf_lock
     _ks_lock_rc=$?
     [ "$_ks_lock_rc" -eq 1 ] && return 1
-    _ks_failed=0
+    _ks_failed=$_ks_badmark
+    _ks_installed=0
     for _ks_family in iptables ip6tables; do
         if [ "$_ks_family" = "iptables" ] && [ "$iptables_supported" != "true" ]; then continue; fi
         if [ "$_ks_family" = "ip6tables" ] && [ "$ip6tables_supported" != "true" ]; then continue; fi
@@ -4354,7 +4386,7 @@ enable_killswitch() {
             done
             for _ks_mark in $_ks_marks; do
                 [ -n "$_ks_mark" ] || continue
-                printf '%s\n' "-A ${name_chain}_killswitch -m conntrack ! --ctstate INVALID -m mark --mark ${_ks_mark} $comment -j DROP"
+                printf '%s\n' "-A ${name_chain}_killswitch -m mark --mark ${_ks_mark} $comment -j DROP"
             done
             [ "$_ks_has_jump" -eq 1 ] || printf '%s\n' "-A PREROUTING $comment -j ${name_chain}_killswitch"
             printf 'COMMIT\n'
@@ -4365,7 +4397,13 @@ enable_killswitch() {
             echo "$_ks_err" >&2
             continue
         }
+        _ks_installed=1
     done
+    # State-файл ДО снятия nf-lock: иначе окно между release и записью
+    # файла позволяет хуку применить прокси-набор и снести свежий jump.
+    # При частичной неудаче файл остаётся (fail-closed), хук заблокирован,
+    # снимется следующим clean_firewall/disable_killswitch.
+    [ "$_ks_installed" -eq 1 ] && printf '%s\n' hold > "$xkeen_rundir/ks.hold" 2>/dev/null
     _release_nf_lock
     [ "$_ks_failed" -eq 0 ] || return 1
     if [ "$1" = "hold" ]; then
@@ -4403,12 +4441,12 @@ disable_killswitch() {
         while "$_dk_family" -w -t mangle -D PREROUTING $comment -j "$_dk_chain" >/dev/null 2>&1; do :; done
         _dk_rules=$("$_dk_family" -w -t mangle -S PREROUTING 2>/dev/null) || {
             _dk_failed=1
-            log_router "err" "Не удалось проверить jump kill-switch в $_dk_family"
+            log_router "err" "Не удалось проверить jump Kill-switch в $_dk_family"
             continue
         }
         if printf '%s\n' "$_dk_rules" | grep -Fq -- "-j $_dk_chain"; then
             _dk_failed=1
-            log_router "err" "Не удалось удалить jump kill-switch в $_dk_family"
+            log_router "err" "Не удалось удалить jump Kill-switch в $_dk_family"
             continue
         fi
 
@@ -4428,6 +4466,7 @@ disable_killswitch() {
         fi
     done
     [ "$_dk_rc" -eq 2 ] || _release_nf_lock || _dk_failed=1
+    [ "$_dk_failed" -eq 0 ] && rm -f "$xkeen_rundir/ks.hold"
     return "$_dk_failed"
 }
 
@@ -4582,6 +4621,7 @@ proxy_start() {
                 return 1
             fi
             : > "$xkeen_rundir/ready"
+            rm -f "$xkeen_rundir/ks.hold"
             if [ "$mode_proxy" != "Other" ] && ! sh "$file_netfilter_hook"; then
                 rm -f "$xkeen_rundir/ready"
                 log_error_terminal "Не удалось применить netfilter-хук"
@@ -4668,6 +4708,11 @@ proxy_start() {
                         return 1
                     fi
                     : > "$xkeen_rundir/ready"
+                    # Хук под ks.hold выходит no-op'ом: снимаем маркер перед
+                    # прямым запуском. Jump ещё стоит, поэтому окно до
+                    # restore внутри хука остаётся заблокированным; сам
+                    # jump хук снесёт своим delete-list по тегу.
+                    rm -f "$xkeen_rundir/ks.hold"
                     if [ "$mode_proxy" != "Other" ] && ! sh "$file_netfilter_hook"; then
                         rm -f "$xkeen_rundir/ready"
                         log_error_terminal "Не удалось применить netfilter-хук"
@@ -4705,6 +4750,13 @@ proxy_start() {
                             echo -e "  ${green}Выполняется очистка${reset} правил прозрачного проксирования"
                             log_router "err" "Ядро $core_title аварийно завершилось после запуска"
                             emergency_clear
+                            if [ "$killswitch" = "on" ]; then
+                                if [ -f "$xkeen_rundir/ks.hold" ]; then
+                                    echo -e "  ${red}Kill-switch активен${reset}: трафик политик XKeen заблокирован до явного ${yellow}stop${reset}/${yellow}start${reset}"
+                                else
+                                    echo -e "  ${yellow}Kill-switch${reset} не удалось установить: трафик политик XKeen ${red}не заблокирован${reset}"
+                                fi
+                            fi
                             printf '\n~ # '
                         fi
                     ) &
@@ -4899,8 +4951,11 @@ case "$1" in
                 else
                     _rs_fail=1
                     _cmd_rc=1
-                    log_router "err" "Перезапуск отменён: не удалось установить hold kill-switch"
-                    printf '%s\n' "  ${red}Перезапуск отменён${reset}: действующее ядро проксирования оставлено запущенным, поскольку hold kill-switch не установлен"
+                    # Hold мог установиться частично (v4 да, v6 нет). Ядро
+                    # живо — блокировка не нужна; откатываем всё установленное.
+                    disable_killswitch || log_router "warn" "Не удалось откатить частично установленный Kill-switch"
+                    log_router "err" "Перезапуск отменён: не удалось установить hold Kill-switch"
+                    printf '%s\n' "  ${red}Перезапуск отменён${reset}: действующее ядро проксирования оставлено запущенным, поскольку hold Kill-switch не установлен"
                 fi
             fi
         fi
@@ -4910,7 +4965,7 @@ case "$1" in
             _cmd_rc=$?
         fi
         if [ "$keep_killswitch" = "on" ]; then
-            log_router "warn" "Перезапуск не завершён: kill-switch остаётся включённым до успешного start или явного stop"
+            log_router "warn" "Перезапуск не завершён: Kill-switch остаётся включённым до успешного start или явного stop"
             printf '%s\n' "  ${yellow}Kill-switch${reset} остаётся включённым: трафик политики заблокирован."
             printf '%s\n' "  Снять блокировку: ${green}xkeen -stop${reset} (остановить) или повторить ${green}xkeen -restart${reset}"
         fi
