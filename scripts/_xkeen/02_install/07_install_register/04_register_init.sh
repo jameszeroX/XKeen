@@ -1228,17 +1228,23 @@ load_user_ipset_family() {
     source_file="$4"
     tmp="${set_name}_tmp"
 
-    # Заполняем tmp; основной набор подменяется только после успешного pipeline
-    ipset create "$set_name" hash:net family "$family" -exist
-    ipset create "$tmp" hash:net family "$family" -exist
-    ipset flush "$tmp"
-
-    if sed -e 's/\r$//' -e 's/#.*//' -e '/^[[:space:]]*$/d' "$source_file" |
-       grep -Eo "$addr_regex" |
-       awk -v s="$tmp" '{print "add "s" "$1}' | ipset restore -exist; then
-        ipset swap "$set_name" "$tmp"
+    # Один `ipset restore` вместо create/create/flush/restore/swap/destroy
+    # (6 запусков процесса). swap стоит последним: при ошибке на любом add
+    # restore прерывается до него, основной набор не подменяется (как раньше).
+    if {
+        printf 'create %s hash:net family %s -exist\n' "$set_name" "$family"
+        printf 'create %s hash:net family %s -exist\n' "$tmp" "$family"
+        printf 'flush %s\n' "$tmp"
+        sed -e 's/\r$//' -e 's/#.*//' -e '/^[[:space:]]*$/d' "$source_file" |
+            grep -Eo "$addr_regex" |
+            awk -v s="$tmp" '{print "add "s" "$1}'
+        printf 'swap %s %s\ndestroy %s\n' "$set_name" "$tmp" "$tmp"
+    } | ipset restore -exist; then
+        :
+    else
+        # restore прервался: убираем недозаполненный tmp (основной набор цел)
+        ipset destroy "$tmp" 2>/dev/null
     fi
-    ipset destroy "$tmp"
 }
 
 # Функция загрузки пользовательских исключений в ipset
@@ -1542,8 +1548,15 @@ get_xray_transparent_inbounds() {
     cache_file="$xkeen_rundir/inbounds-cache"
     cache_valid=0
     if [ -f "$cache_file" ]; then
-        newer=$(find "$directory_xray_config" -maxdepth 1 -name '*.json' -newer "$cache_file" 2>/dev/null | head -n 1)
-        [ -z "$newer" ] && cache_valid=1
+        # Встроенный test -nt вместо find|head: ни одного форка на проверку
+        # (функция вызывается ~12 раз за старт). Семантика та же: mtime строго новее.
+        cache_valid=1
+        for newer in "$directory_xray_config"/*.json; do
+            if [ "$newer" -nt "$cache_file" ]; then
+                cache_valid=0
+                break
+            fi
+        done
     fi
     if [ "$cache_valid" = "1" ]; then
         cat "$cache_file"
@@ -1698,8 +1711,7 @@ get_mihomo_config_cache() {
     cache_file="$xkeen_rundir/mihomo-config-cache"
     cache_valid=0
     if [ -f "$cache_file" ]; then
-        newer=$(find "$mihomo_config" -newer "$cache_file" 2>/dev/null | head -n 1)
-        [ -z "$newer" ] && cache_valid=1
+        [ "$mihomo_config" -nt "$cache_file" ] || cache_valid=1
     fi
     if [ "$cache_valid" = "1" ]; then
         cat "$cache_file"
@@ -3046,7 +3058,13 @@ if proxy_status; then
             ipset_family="inet"
         fi
 
-        ipset create "$set_name" "$set_type" family "$ipset_family" -exist || return
+        case " $_xk_sets_done " in
+            *" $set_name "*) ;;
+            *)
+                ipset create "$set_name" "$set_type" family "$ipset_family" -exist || return
+                _xk_sets_done="$_xk_sets_done $set_name"
+                ;;
+        esac
 
         ipt -I "$chain" 1 -m set --match-set "$set_name" dst $comment -j RETURN >/dev/null 2>&1
 
@@ -3066,8 +3084,14 @@ if proxy_status; then
             ipset_family="inet"
         fi
 
-        ipset create "$geo_set" hash:net family "$ipset_family" -exist
-        ipset create "$override_set" hash:net family "$ipset_family" -exist
+        case " $_xk_sets_done " in
+            *" $geo_set "*) ;;
+            *)
+                ipset create "$geo_set" hash:net family "$ipset_family" -exist
+                ipset create "$override_set" hash:net family "$ipset_family" -exist
+                _xk_sets_done="$_xk_sets_done $geo_set"
+                ;;
+        esac
 
         ipt -I "$chain" 1 -m set --match-set "$geo_set" dst -m set ! --match-set "$override_set" dst $comment -j RETURN >/dev/null 2>&1
     }
@@ -3756,6 +3780,11 @@ USER_POLICIES_EOF
     if [ -n "$port_donor" ] || [ -n "$port_exclude" ]; then
         [ "$file_dns" = "true" ] && [ "$proxy_dns" = "on" ] && [ -n "$port_donor" ] && port_donor="$port_dns,$port_donor"
     fi
+
+    # Наборы ipset, уже созданные в этом прогоне (см. add_ipset_exclude /
+    # add_geo_exclude): повторный `ipset create -exist` пропускается.
+    _xk_sets_done=""
+
     for family in iptables ip6tables; do
 
         [ "$family" = "ip6tables" ] && [ "$ip6tables_supported" != "true" ] && continue
