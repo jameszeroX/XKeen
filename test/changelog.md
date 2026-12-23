@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-23 18:11:53 MSK)
+
+Сборка из [`14443ce`](https://github.com/jameszeroX/XKeen/commit/14443cec529ccfd07b40b05986c2d8852133b010).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/231859f3e24a852657b233e17b361547495baafb/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`396cec7...14443ce`](https://github.com/jameszeroX/XKeen/compare/396cec7ecc6bddf342353d38d9d973cb64297066...14443cec529ccfd07b40b05986c2d8852133b010).
+
+###### Коммиты
+
+- Fix backup path in full cleanup prompt ([`14443ce`](https://github.com/jameszeroX/XKeen/commit/14443cec529ccfd07b40b05986c2d8852133b010)) — jameszeroX
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-23 08:36:43 MSK)
 
 Сборка из [`17f7b74`](https://github.com/jameszeroX/XKeen/commit/17f7b740aa00db94bd5a233654b3d443930633f6).
