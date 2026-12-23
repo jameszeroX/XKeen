@@ -1286,7 +1286,6 @@ while [ $# -gt 0 ]; do
             delete_tmp
 
             smart_clear
-            echo
             delete_all
 
             smart_clear
