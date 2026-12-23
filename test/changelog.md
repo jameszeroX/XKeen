@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-23 08:36:43 MSK)
+
+Сборка из [`17f7b74`](https://github.com/jameszeroX/XKeen/commit/17f7b740aa00db94bd5a233654b3d443930633f6).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/396cec7ecc6bddf342353d38d9d973cb64297066/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`794a285...17f7b74`](https://github.com/jameszeroX/XKeen/compare/794a2853fbb72c0849fb5f90bd2e226764debe63...17f7b740aa00db94bd5a233654b3d443930633f6).
+
+###### Коммиты
+
+- perf: сокращение числа форков при старте и обновлении ipset ([`17f7b74`](https://github.com/jameszeroX/XKeen/commit/17f7b740aa00db94bd5a233654b3d443930633f6)) — jameszeroX
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-22 07:52:42 MSK)
 
 Сборка из [`3bc88fe`](https://github.com/jameszeroX/XKeen/commit/3bc88fe7927f488b4a6a706d320c1a72547eb912).
