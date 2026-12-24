@@ -3205,6 +3205,7 @@ if proxy_status; then
         fi
 
         add_exclude_rules "$chain"
+        add_ipset_exclude wan_exclude hash:ip
 
         ipt -I "$chain" 1 -m conntrack --ctstate DNAT $comment -j RETURN >/dev/null 2>&1
         ipt -I "$chain" 1 -m conntrack --ctstate INVALID $comment -j RETURN >/dev/null 2>&1
