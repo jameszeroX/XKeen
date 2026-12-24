@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-24 09:40:05 MSK)
+
+Сборка из [`4865f78`](https://github.com/jameszeroX/XKeen/commit/4865f78963e6314b120552672b61531e7143457d).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/2795f2506e3936e18f2143420a57a2a2d4542b63/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`231859f...4865f78`](https://github.com/jameszeroX/XKeen/compare/231859f3e24a852657b233e17b361547495baafb...4865f78963e6314b120552672b61531e7143457d).
+
+###### Коммиты
+
+- fix: WAN-адрес роутера в wan_exclude вместо статических исключений ([`4865f78`](https://github.com/jameszeroX/XKeen/commit/4865f78963e6314b120552672b61531e7143457d)) — jameszeroX
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-23 18:11:53 MSK)
 
 Сборка из [`14443ce`](https://github.com/jameszeroX/XKeen/commit/14443cec529ccfd07b40b05986c2d8852133b010).
