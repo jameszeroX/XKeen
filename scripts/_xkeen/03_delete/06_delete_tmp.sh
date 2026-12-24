@@ -22,7 +22,6 @@ delete_tmp() {
 }
 
 delete_all() {
-    backups_dir_settings
     echo
     echo -e "  Удалить резервные копии и пользовательские настройки?"
     echo -e "  ${yellow}$backups_dir${reset}"

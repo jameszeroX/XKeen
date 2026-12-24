@@ -2248,11 +2248,7 @@ get_port_exclude() {
 # Получение исключений IPv4.
 get_exclude_ip4() {
     [ "$iptables_supported" != "true" ] && return
-
-    # Получаем провайдерский IPv4
-    ipv4_eth=$(ip -o route get 77.88.8.8 2>/dev/null | sed -n 's/.*src \([^ ]*\).*/\1/p')
-    [ -n "$ipv4_eth" ] && ipv4_eth="${ipv4_eth}/32"
-    printf '%s %s\n' "${ipv4_eth}" "${ipv4_exclude}" | awk '{ for (i = 1; i <= NF; i++) if (!seen[$i]++) { printf "%s%s", sep, $i; sep = " " } }'
+    printf '%s\n' "$ipv4_exclude" | awk '{ for (i = 1; i <= NF; i++) if (!seen[$i]++) { printf "%s%s", sep, $i; sep = " " } }'
 }
 
 # Получение исключений IPv6. Результат — в глобальных переменных:
@@ -2262,10 +2258,6 @@ get_exclude_ip6() {
     ipv6_local_prefixes=""
     ipv6_exclude_static=""
     [ "$ip6tables_supported" != "true" ] && return
-
-    # Получаем провайдерский IPv6
-    ipv6_eth=$(ip -o -6 route get 2a02:6b8::feed:0ff 2>/dev/null | sed -n 's/.*src \([^ ]*\).*/\1/p')
-    [ -n "$ipv6_eth" ] && ipv6_eth="${ipv6_eth}/128"
     # RCI может пометить ULA-префикс как global=true. ULA уже покрыт статическим
     # fc00::/7, поэтому динамическими исключениями становятся только активные
     # глобальные unicast-префиксы (2000::/3) длиной /48../64.
@@ -2302,7 +2294,7 @@ get_exclude_ip6() {
         }
         NF == 2 && $2 ~ /^[0-9]+$/ && $2 >= 48 && $2 <= 64 &&
             substr(tolower($1), 1, 1) ~ /^[23]$/ && valid_address($1) { print $0 }
-        ' | awk -v static="${ipv6_eth} ${ipv6_exclude}" '
+        ' | awk -v static="${ipv6_exclude}" '
             BEGIN {
                 n = split(static, items, /[[:space:]]+/)
                 for (i = 1; i <= n; i++) if (items[i] != "") seen[items[i]] = 1
@@ -2310,7 +2302,7 @@ get_exclude_ip6() {
             !seen[$0]++ { print $0 }
         ')
 
-    ipv6_exclude_static=$(printf '%s\n' "${ipv6_eth} ${ipv6_exclude}" |
+    ipv6_exclude_static=$(printf '%s\n' "${ipv6_exclude}" |
         tr ' ' '\n' | awk 'NF && !seen[$0]++' | tr '\n' ' ' | sed 's/^ //; s/ $//')
 
 }
@@ -3127,6 +3119,7 @@ if proxy_status; then
                 if [ "$table" = "$table_redirect" ]; then
                     ipt -I "$chain" 1 -m conntrack --ctstate DNAT $comment -j RETURN >/dev/null 2>&1
                     add_ipset_exclude ext_exclude hash:ip
+                    add_ipset_exclude wan_exclude hash:ip
                     add_ipset_exclude user_exclude hash:net
                     add_geo_exclude
                     ipt -A "$chain" -p tcp $comment -j REDIRECT --to-port "$port_redirect" >/dev/null 2>&1
@@ -3134,6 +3127,7 @@ if proxy_status; then
                     ipt -I "$chain" 1 -m conntrack --ctstate DNAT $comment -j RETURN >/dev/null 2>&1
                     ipt -I "$chain" 1 -m conntrack --ctstate INVALID $comment -j RETURN >/dev/null 2>&1
                     add_ipset_exclude ext_exclude hash:ip
+                    add_ipset_exclude wan_exclude hash:ip
                     add_ipset_exclude user_exclude hash:net
                     add_geo_exclude
                     ipt -A "$chain" -p udp -m socket --transparent $comment -j MARK --set-mark "$table_mark" >/dev/null 2>&1
@@ -3146,6 +3140,7 @@ if proxy_status; then
                 ipt -I "$chain" 1 -m conntrack --ctstate DNAT $comment -j RETURN >/dev/null 2>&1
                 ipt -I "$chain" 1 -m conntrack --ctstate INVALID $comment -j RETURN >/dev/null 2>&1
                 add_ipset_exclude ext_exclude hash:ip
+                add_ipset_exclude wan_exclude hash:ip
                 add_ipset_exclude user_exclude hash:net
                 add_geo_exclude
                 for net in $network_tproxy; do
@@ -3160,6 +3155,7 @@ if proxy_status; then
             Redirect)
                 ipt -I "$chain" 1 -m conntrack --ctstate DNAT $comment -j RETURN >/dev/null 2>&1
                 add_ipset_exclude ext_exclude hash:ip
+                add_ipset_exclude wan_exclude hash:ip
                 add_ipset_exclude user_exclude hash:net
                 add_geo_exclude
                 for net in $network_redirect; do
@@ -3511,6 +3507,7 @@ USER_POLICIES_EOF
         add_exclude_rules "$out_chain"
 
         add_ipset_exclude ext_exclude hash:ip
+        add_ipset_exclude wan_exclude hash:ip
         add_ipset_exclude user_exclude hash:net
         add_geo_exclude
 
@@ -3675,6 +3672,32 @@ USER_POLICIES_EOF
     _xkeen_cur_wan=$(ip -o route get 77.88.8.8 2>/dev/null | sed -n 's/.*src \([^ ]*\).*/\1/p')
     _xkeen_prev_wan=$(cat "$_xkeen_wan_state" 2>/dev/null)
 
+    # WAN-адреса роутера -> wan_exclude / wan_exclude6 (dst -> RETURN в цепочках).
+    # Наборы подключены к цепочкам и не пересоздаются при их пересборке, а адрес
+    # может появиться позже старта XKeen или смениться (renew, PPPoE). add -exist
+    # вызывается на каждом прогоне: если кто-то сбросил набор, адрес вернётся.
+    _xkeen_sync_wan_exclude() {
+        _sw_set="$1"; _sw_cur="$2"; _sw_file="$3"; _sw_fam="$4"
+        [ -n "$_sw_cur" ] || return 0
+        _sw_prev=$(cat "$_sw_file" 2>/dev/null)
+        ipset add "$_sw_set" "$_sw_cur" -exist 2>/dev/null || {
+            ipset create "$_sw_set" hash:ip family "$_sw_fam" -exist 2>/dev/null
+            ipset add "$_sw_set" "$_sw_cur" -exist 2>/dev/null
+        }
+        if [ -n "$_sw_prev" ] && [ "$_sw_prev" != "$_sw_cur" ]; then
+            ipset del "$_sw_set" "$_sw_prev" -exist 2>/dev/null
+        fi
+        [ "$_sw_cur" = "$_sw_prev" ] || printf '%s' "$_sw_cur" > "$_sw_file"
+    }
+    if command -v ipset >/dev/null 2>&1; then
+        [ "$iptables_supported" = "true" ] && \
+            _xkeen_sync_wan_exclude wan_exclude "$_xkeen_cur_wan" "$_xkeen_rundir/wan_ext4" inet
+        if [ "$ip6tables_supported" = "true" ]; then
+            _xkeen_cur_wan6=$(ip -o -6 route get 2a02:6b8::feed:0ff 2>/dev/null | sed -n 's/.*src \([^ ]*\).*/\1/p')
+            _xkeen_sync_wan_exclude wan_exclude6 "$_xkeen_cur_wan6" "$_xkeen_rundir/wan_ext6" inet6
+        fi
+    fi
+
     if [ -n "$_xkeen_cur_wan" ] && [ "$_xkeen_cur_wan" = "$_xkeen_prev_wan" ] && _xkeen_rules_intact; then
         # IP тот же, цепочки целы: deny-MAC обновляется и для schedule.d —
         # здесь curl под lock только мешает соседним событиям NDM.
@@ -3708,12 +3731,14 @@ USER_POLICIES_EOF
         command -v ipset >/dev/null 2>&1 || return 0
         if [ "$iptables_supported" = "true" ]; then
             ipset create ext_exclude hash:ip family inet -exist 2>/dev/null
+            ipset create wan_exclude hash:ip family inet -exist 2>/dev/null
             ipset create user_exclude hash:net family inet -exist 2>/dev/null
             ipset create geo_exclude hash:net family inet -exist 2>/dev/null
             ipset create geo_override hash:net family inet -exist 2>/dev/null
         fi
         if [ "$ip6tables_supported" = "true" ]; then
             ipset create ext_exclude6 hash:ip family inet6 -exist 2>/dev/null
+            ipset create wan_exclude6 hash:ip family inet6 -exist 2>/dev/null
             ipset create user_exclude6 hash:net family inet6 -exist 2>/dev/null
             ipset create geo_exclude6 hash:net family inet6 -exist 2>/dev/null
             ipset create geo_override6 hash:net family inet6 -exist 2>/dev/null
@@ -4060,7 +4085,7 @@ EOF
 
     # Очистка и удаление списков ipset
     if command -v ipset >/dev/null 2>&1; then
-        # Один "ipset list -n" вместо flush+destroy для каждого из 7 наборов;
+        # Один "ipset list -n" вместо flush+destroy для каждого из 9 наборов;
         # если list -n не поддерживается — прежний цикл по всем наборам.
         _cf_list_ok=0
         if _cf_sets=$(ipset list -n 2>/dev/null); then
@@ -4071,7 +4096,7 @@ $_cf_sets
         else
             _cf_sets=""
         fi
-        for set in geo_override geo_override6 geo_exclude geo_exclude6 user_exclude user_exclude6 "$name_ipset_deny_mac"; do
+        for set in geo_override geo_override6 geo_exclude geo_exclude6 user_exclude user_exclude6 wan_exclude wan_exclude6 "$name_ipset_deny_mac"; do
             if [ "$_cf_list_ok" -eq 1 ]; then
                 case "$_cf_sets" in
                     *"
