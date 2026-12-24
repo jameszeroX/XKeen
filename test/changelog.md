@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-24 14:20:19 MSK)
+
+Сборка из [`57e1f3a`](https://github.com/jameszeroX/XKeen/commit/57e1f3ad8bfc275004cebfa1d32de30f26b0335e).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/30c79ab7b8f921448b575a34975f4af77990fa36/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`2795f25...57e1f3a`](https://github.com/jameszeroX/XKeen/compare/2795f2506e3936e18f2143420a57a2a2d4542b63...57e1f3ad8bfc275004cebfa1d32de30f26b0335e).
+
+###### Коммиты
+
+- fix: набор ipset wan_exclude добавлен в цепочку xkeen_force #329 ([`57e1f3a`](https://github.com/jameszeroX/XKeen/commit/57e1f3ad8bfc275004cebfa1d32de30f26b0335e)) — jameszeroX
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-24 09:40:05 MSK)
 
 Сборка из [`4865f78`](https://github.com/jameszeroX/XKeen/commit/4865f78963e6314b120552672b61531e7143457d).
