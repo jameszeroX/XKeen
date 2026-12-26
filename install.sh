@@ -743,6 +743,12 @@ while [ $# -gt 0 ]; do
             ;;
         -l|--legacy)
             VERSION_TYPE="legacy"
+            if [ $# -lt 2 ] || [ "${2#-}" != "$2" ]; then
+                printf "  ${red}Ошибка${reset}: для параметра %s необходимо указать версию\n" "$1"
+                echo
+                show_help
+                exit 1
+            fi
             LEGACY_VERSION="$2"
             shift 2
             ;;
@@ -751,7 +757,7 @@ while [ $# -gt 0 ]; do
             exit 0
             ;;
         *)
-            printf "  ${red}Неизвестный параметр${reset}: $1\n"
+            printf "  ${red}Неизвестный параметр${reset}: %s\n" "$1"
             show_help
             exit 1
             ;;
