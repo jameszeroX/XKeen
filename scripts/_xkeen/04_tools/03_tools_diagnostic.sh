@@ -233,7 +233,7 @@ diagnostic() {
     fi
 
     curl_api "127.0.0.1:79/rci/ip/http/ssl" | jq -r '.port' | log_block "Проверка использования SSL порта"
-    mask_ips "$(curl_api "127.0.0.1:79/rci/show/ip/policy" | jq -r '.[] | select(.description | ascii_downcase == "xkeen")')" | log_block "Данные о политике доступа"
+    mask_ips "$(curl_api "127.0.0.1:79/rci/show/ip/policy" | jq -r '.[] | select((.description // "" | ascii_downcase) == "xkeen")')" | log_block "Данные о политике доступа"
 
     mask_ips "$(ip rule show)" | log_block "Результат команды ip rule show"
     mask_ips "$(ip route show table main)" | log_block "Результат команды ip route show table main"

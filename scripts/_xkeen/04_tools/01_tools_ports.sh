@@ -207,7 +207,7 @@ add_ports_donor() {
         return 1
     }
 
-    if ports_conflict_check "$file_port_proxying" "$file_port_exclude"; then
+    if [ -n "$(read_ports_file "$file_port_exclude")" ]; then
         echo -e "  ${yellow}Внимание${reset}: вы добавляете порты проксирования, но уже заданы порты исключения
   Приоритет у портов проксирования, порты исключения будут проигнорированы"
     fi
@@ -270,7 +270,7 @@ add_ports_exclude() {
         return 1
     }
 
-    if ports_conflict_check "$file_port_proxying" "$file_port_exclude"; then
+    if [ -n "$(read_ports_file "$file_port_proxying")" ]; then
         echo -e "  ${yellow}Внимание${reset}: вы добавляете порты исключения, но уже заданы порты проксирования
   Приоритет у портов проксирования, порты исключения будут проигнорированы"
     fi
