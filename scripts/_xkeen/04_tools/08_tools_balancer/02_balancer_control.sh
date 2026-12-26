@@ -350,7 +350,7 @@ sb_install_cron() {
     tmp="$path.tmp.$$"
     mkdir -p "$cron_dir" || return 1
     if [ -f "$path" ]; then
-        awk -v exe="$install_dir/xkeen" 'NF < 7 || $6 != exe || $7 != "-sbtx"' "$path" > "$tmp" || {
+        awk -v exe="$install_dir/xkeen" '$1 ~ /^#/ || NF < 7 || $6 != exe || ($7 != "-sbtx" && $7 != "-sbt")' "$path" > "$tmp" || {
             rm -f "$tmp"
             return 1
         }
@@ -386,7 +386,7 @@ sb_remove_cron() {
     path="$cron_dir/$cron_file"
     [ -f "$path" ] || return 0
     tmp="$path.tmp.$$"
-    awk -v exe="$install_dir/xkeen" 'NF < 7 || $6 != exe || $7 != "-sbtx"' "$path" > "$tmp" || {
+    awk -v exe="$install_dir/xkeen" '$1 ~ /^#/ || NF < 7 || $6 != exe || ($7 != "-sbtx" && $7 != "-sbt")' "$path" > "$tmp" || {
         rm -f "$tmp"
         return 1
     }
@@ -397,7 +397,7 @@ sb_remove_cron() {
 }
 
 sb_cron_installed() {
-    grep -q "$install_dir/xkeen -sbt" "$cron_dir/$cron_file" 2>/dev/null
+    awk -v exe="$install_dir/xkeen" '$1 !~ /^#/ && NF >= 7 && $6 == exe && $7 == "-sbtx" { found=1; exit } END { exit !found }' "$cron_dir/$cron_file" 2>/dev/null
 }
 
 # Предложение прогнать замер вне расписания. Без TTY (cron, ssh без -t, пайп)
@@ -469,10 +469,13 @@ sb_disable_locked() {
         echo -e "  Балансировка по скорости уже ${yellow}выключена${reset}."
         return 0
     fi
-    # снять override — без него выбор залипнет на последней ноде (у bo нет TTL)
-    if ! xray api bo -s "$sb_api_addr" -b "$sb_balancer" -r >/dev/null 2>&1; then
-        echo -e "  ${red}✗${reset} Не удалось снять override — балансировка остаётся включённой."
-        return 1
+    # снять override — без него выбор залипнет на последней ноде (у bo нет TTL);
+    # если Xray остановлен, override в памяти процесса уже сброшен.
+    if pidof xray >/dev/null 2>&1; then
+        if ! xray api bo -s "$sb_api_addr" -b "$sb_balancer" -r >/dev/null 2>&1; then
+            echo -e "  ${red}✗${reset} Не удалось снять override — балансировка остаётся включённой."
+            return 1
+        fi
     fi
     if ! sb_pin_clear; then
         echo -e "  ${red}✗${reset} Не удалось удалить закрепление балансировщика. Повторите отключение."
@@ -801,7 +804,12 @@ sb_menu() {
             2)
                 speed_balancer_settings
                 if [ "$sb_enabled" = "true" ]; then
-                    echo -e "  ${yellow}Замер...${reset}"; sb_tick; echo -e "  ${green}✔${reset} Замер завершён."
+                    echo -e "  ${yellow}Замер...${reset}"
+                    if sb_tick; then
+                        echo -e "  ${green}✔${reset} Замер завершён."
+                    else
+                        echo -e "  ${red}✗${reset} Замер завершился с ошибкой."
+                    fi
                 else
                     echo "  Сначала включите балансировку."
                 fi
