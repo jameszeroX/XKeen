@@ -126,6 +126,12 @@ download_mihomo() {
             continue
         fi
 
+        local max_attempts=1
+        if [ -n "$retries_download" ] && [ "$retries_download" -gt 1 ] 2>/dev/null; then
+            max_attempts=$retries_download
+        fi
+        local delay=${retry_delay_download:-2}
+
         if "$install_dir/yq" --version >/dev/null 2>&1; then
             yq_available="true"
             printf "  ${yellow}Используется${reset} установленный парсер конфигурационных файлов Mihomo - Yq\n"

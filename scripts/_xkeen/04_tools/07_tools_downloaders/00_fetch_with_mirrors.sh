@@ -571,9 +571,10 @@ _get_expected_size() {
 
         # Проверяем, что ответ успешный (2xx)
         if [ -n "$_ges_http" ] && [ "$_ges_http" -ge 200 ] 2>/dev/null && [ "$_ges_http" -lt 300 ] 2>/dev/null; then
-            # Вытаскиваем Content-Length
+            # Вытаскиваем Content-Length только из финального HTTP-ответа (после редиректов)
+            _ges_last_block=$(printf '%s\n' "$_ges_headers" | awk '/^[Hh][Tt][Tt][Pp]\//{buf=""} {buf=buf $0 "\n"} END{printf "%s", buf}')
             [ -n "$_ges_size" ] || [ -n "$_ges_range_unknown" ] || \
-                _ges_size=$(echo "$_ges_headers" | grep -i '^Content-Length:' | tail -n 1 | awk '{print $2}')
+                _ges_size=$(printf '%s\n' "$_ges_last_block" | grep -i '^Content-Length:' | tail -n 1 | awk '{print $2}')
 
             # Проверяем, что получено валидное число больше нуля
             if [ -n "$_ges_size" ] && [ "$_ges_size" -eq "$_ges_size" ] 2>/dev/null && [ "$_ges_size" -gt 0 ]; then
@@ -640,11 +641,15 @@ _download_and_validate_loop() {
         fi
 
         # Вызываем fetch_with_mirrors (с валидатором или без)
+        _dav_min=24576
+        if [ -n "$expected_size" ] && [ "$expected_size" -gt 0 ] 2>/dev/null && [ "$expected_size" -lt "$_dav_min" ]; then
+            _dav_min="$expected_size"
+        fi
         if [ -n "$validator_name" ]; then
-            fetch_with_mirrors "$url" "$tmp_file" 24576 "$validator_name"
+            fetch_with_mirrors "$url" "$tmp_file" "$_dav_min" "$validator_name"
             _fetch_result=$?
         else
-            fetch_with_mirrors "$url" "$tmp_file" 24576
+            fetch_with_mirrors "$url" "$tmp_file" "$_dav_min"
             _fetch_result=$?
         fi
 

@@ -25,6 +25,10 @@ _restore_config_tree_xray() {
         echo -e "  ${red}Ошибка${reset}: недопустимый путь конфигурации Xray"
         return 1
     fi
+    mkdir -p "$(dirname "$_rctx_target")" || {
+        echo -e "  ${red}Ошибка${reset}: не удалось подготовить каталог конфигурации Xray"
+        return 1
+    }
     _rctx_stage=$(mktemp -d "${_rctx_target}.restore-XXXXXX") || {
         echo -e "  ${red}Ошибка${reset}: не удалось подготовить восстановление Xray"
         return 1
@@ -76,7 +80,7 @@ restore_backup_configs_xray() {
     latest_backup=""
 
     for entry in "$backups_dir"/*_configs_xray; do
-        if [ -e "$entry" ]; then
+        if [ -d "$entry" ]; then
             latest_backup="$entry"
         fi
     done

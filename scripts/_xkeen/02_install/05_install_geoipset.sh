@@ -151,26 +151,34 @@ load_geoipset() {
             printf "GeoIPSET: не удалось получить лок для '%s' — другой процесс ещё выполняет загрузку, обновление пропущено\n" "$set" >&2
             return 1
         fi
-        trap 'rm -rf "$_gi_lockdir" 2>/dev/null; exit 1' INT TERM
-        trap 'rm -rf "$_gi_lockdir" 2>/dev/null' EXIT
     fi
 
-    # Заполняем tmp; основной набор подменяется только после успешного restore
-    ipset create "$set" hash:net family "$family" -exist
-    ipset create "$tmp" hash:net family "$family" -exist
-    ipset flush "$tmp"
+    # Выполняем в сабшелле, чтобы локальный trap на lockdir не перезаписывал
+    # глобальные trap'ы родительского скрипта (backups_dir_warn_flush и др.).
+    (
+        if [ -n "$_gi_lock_owned" ]; then
+            trap 'rm -rf "$_gi_lockdir" 2>/dev/null; exit 1' INT TERM
+            trap 'rm -rf "$_gi_lockdir" 2>/dev/null' EXIT
+        fi
 
-    if [ -f "$file" ] && sed -e 's/\r$//' -e 's/#.*//' -e '/^[[:space:]]*$/d' "$file" |
-       grep -Eo "$addr_regex" |
-       awk -v s="$tmp" '{print "add "s" "$1}' | ipset restore -exist; then
-        ipset swap "$set" "$tmp"
-    fi
-    ipset destroy "$tmp"
+        # Заполняем tmp; основной набор подменяется только после успешного restore
+        _gi_rc=0
+        ipset create "$set" hash:net family "$family" -exist || _gi_rc=1
+        ipset create "$tmp" hash:net family "$family" -exist || _gi_rc=1
+        ipset flush "$tmp" || _gi_rc=1
 
-    if [ -n "$_gi_lock_owned" ]; then
-        trap - EXIT
-        rm -rf "$_gi_lockdir" 2>/dev/null
-    fi
+        if [ "$_gi_rc" -eq 0 ] && [ -f "$file" ]; then
+            if sed -e 's/\r$//' -e 's/#.*//' -e '/^[[:space:]]*$/d' "$file" |
+               grep -Eo "$addr_regex" |
+               awk -v s="$tmp" '{print "add "s" "$1}' | ipset restore -exist; then
+                ipset swap "$set" "$tmp" || _gi_rc=1
+            else
+                _gi_rc=1
+            fi
+        fi
+        ipset destroy "$tmp" 2>/dev/null
+        exit "$_gi_rc"
+    )
 }
 
 install_geoipset() {

@@ -143,7 +143,9 @@ sb_measure_node() {
     fi
 
     xray api rmrules -s "$sb_api_addr" "$sb_rule_tag" >/dev/null 2>&1
+    trap 'xray api rmrules -s "$sb_api_addr" "$sb_rule_tag" >/dev/null 2>&1; rm -f "$sb_rule_tmp" 2>/dev/null; exit 130' INT TERM
     if ! xray api adrules -s "$sb_api_addr" -append "$sb_rule_tmp" >/dev/null 2>&1; then
+        trap - INT TERM
         rm -f "$sb_rule_tmp" 2>/dev/null
         echo "0 adrules"; return 1
     fi
@@ -161,9 +163,11 @@ sb_measure_node() {
     size="${1:-0}"; time="${2:-0}"; code="${3:-000}"
 
     if ! xray api rmrules -s "$sb_api_addr" "$sb_rule_tag" >/dev/null 2>&1; then
+        trap - INT TERM
         rm -f "$sb_rule_tmp" 2>/dev/null
         echo "0 rmrules"; return 2
     fi
+    trap - INT TERM
     rm -f "$sb_rule_tmp" 2>/dev/null
 
     # curl при таймауте (max_time) выходит с ошибкой, но код и объём уже отдал:

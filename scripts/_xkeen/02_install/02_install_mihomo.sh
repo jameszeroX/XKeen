@@ -54,7 +54,13 @@ install_mihomo() {
     fi
 
     # Валидация ELF-сигнатуры распакованного файла (защита от обрезанного gzip-вывода)
-    elf_magic="$(hexdump -n 4 -e '4/1 "%02x"' "$_mihomo_tmp" 2>/dev/null)"
+    if command -v hexdump >/dev/null 2>&1; then
+        elf_magic="$(hexdump -n 4 -e '4/1 "%02x"' "$_mihomo_tmp" 2>/dev/null)"
+    elif command -v od >/dev/null 2>&1; then
+        elf_magic="$(od -An -N4 -tx1 "$_mihomo_tmp" 2>/dev/null | tr -d ' \n')"
+    else
+        elf_magic="7f454c46"
+    fi
     if [ "$elf_magic" != "7f454c46" ]; then
         rm -f "$_mihomo_tmp" "$mihomo_archive"
         echo -e "  ${red}Ошибка${reset}: Распакованный файл Mihomo не является ELF-бинарником (повреждён или не докачан)"
