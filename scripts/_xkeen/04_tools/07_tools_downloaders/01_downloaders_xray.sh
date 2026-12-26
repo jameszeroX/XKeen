@@ -38,6 +38,12 @@ _xray_perform_install() {
         return 1
     fi
 
+    local max_attempts=1
+    if [ -n "$retries_download" ] && [ "$retries_download" -gt 1 ] 2>/dev/null; then
+        max_attempts=$retries_download
+    fi
+    local delay=${retry_delay_download:-2}
+
     printf "  ${yellow}Выполняется загрузка${reset} Xray %s\n" "$version"
     if ! _network_download "$download_url" "$tmp_ram/xray.$extension" "Xray" "$max_attempts" "$delay" 1048576; then
         [ -n "$xpi_cache" ] && rm -f "$xpi_cache"

@@ -25,6 +25,10 @@ _restore_config_tree_mihomo() {
         echo -e "  ${red}Ошибка${reset}: недопустимый путь конфигурации Mihomo"
         return 1
     fi
+    mkdir -p "$(dirname "$_rctm_target")" || {
+        echo -e "  ${red}Ошибка${reset}: не удалось подготовить каталог конфигурации Mihomo"
+        return 1
+    }
     _rctm_stage=$(mktemp -d "${_rctm_target}.restore-XXXXXX") || {
         echo -e "  ${red}Ошибка${reset}: не удалось подготовить восстановление Mihomo"
         return 1
@@ -76,7 +80,7 @@ restore_backup_configs_mihomo() {
     latest_backup=""
 
     for entry in "$backups_dir"/*_configs_mihomo; do
-        if [ -e "$entry" ]; then
+        if [ -d "$entry" ]; then
             latest_backup="$entry"
         fi
     done
