@@ -71,7 +71,7 @@ logs_delete_geoipset_info_console() {
 
 # Проверки регистрации XKeen
 logs_register_xkeen_status_info_console() {
-    grep -q "Package: xkeen" "$status_file"
+    grep -q '^Package: xkeen$' "$status_file"
     print_log_status $? "Запись XKeen найдена в '$status_file'" "Запись XKeen не найдена в '$status_file'"
 }
 
@@ -97,7 +97,7 @@ logs_delete_register_xkeen_info_console() {
     [ ! -f "$register_dir/xkeen.control" ]
     print_log_status $? "Файл xkeen.control не найден в директории '$register_dir/'" "Файл xkeen.control найден в директории '$register_dir/'"
 
-    ! grep -q 'Package: xkeen' "$status_file"
+    ! grep -q '^Package: xkeen$' "$status_file"
     print_log_status $? "Регистрация пакета xkeen не обнаружена в '$status_file'" "Регистрация пакета xkeen обнаружена в '$status_file'"
 }
 
@@ -130,7 +130,7 @@ logs_delete_register_xray_info_console() {
 
 # Проверки регистрации Mihomo
 logs_register_mihomo_status_info_console() {
-    grep -q "Package: mihomo" "$status_file"
+    grep -q '^Package: mihomo_s$' "$status_file"
     print_log_status $? "Запись mihomo найдена в '$status_file'" "Запись mihomo не найдена в '$status_file'"
 }
 
@@ -157,7 +157,7 @@ logs_delete_register_mihomo_info_console() {
 
 # Проверки регистрации YQ
 logs_register_yq_status_info_console() {
-    grep -q "Package: yq" "$status_file"
+    grep -q '^Package: yq_s$' "$status_file"
     print_log_status $? "Запись yq найдена в '$status_file'" "Запись yq не найдена в '$status_file'"
 }
 
@@ -185,7 +185,7 @@ logs_delete_register_yq_info_console() {
 # Остальные проверки
 logs_delete_cron_geofile_info_console() {
     if [ -f "$cron_dir/$cron_file" ]; then
-        ! grep -q "ug" "$cron_dir/$cron_file"
+        ! grep -q "$install_dir/xkeen -ug" "$cron_dir/$cron_file"
         print_log_status $? "Задача автоматического обновления GeoFile удалена из cron" "Задача автоматического обновления GeoFile не удалена из cron"
     fi
 }

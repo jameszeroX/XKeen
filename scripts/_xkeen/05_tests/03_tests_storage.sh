@@ -71,7 +71,7 @@ check_free_space() {
     if ! command -v df >/dev/null 2>&1; then
         space_unknown=true
     elif df_output=$(df -m "$target_dir" 2>/dev/null); then
-        free_space=$(printf '%s\n' "$df_output" | awk 'NR==2 {print $4}')
+        free_space=$(printf '%s\n' "$df_output" | awk 'NR>1 && NF>=4 {print $(NF-2); exit}')
         case "$free_space" in
             ''|*[!0-9]*) space_unknown=true ;;
         esac
