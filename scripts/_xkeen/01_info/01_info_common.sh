@@ -12,7 +12,7 @@ init_directories() {
 # paths: XKeen and its hooks run as root.
 _xkeen_secure_rundir() {
     d="/tmp/.xkeen"
-    if [ -e "$d" ] && [ ! -d "$d" ]; then
+    if [ -L "$d" ] || { [ -e "$d" ] && [ ! -d "$d" ]; }; then
         rm -f "$d" 2>/dev/null
     fi
     if [ -d "$d" ]; then
@@ -161,14 +161,56 @@ jc_set_path() {
       return out
     }
 
+    # Найти строковый ключ key (включая кавычки) на верхнем уровне объекта
+    # [from, to] (depth == 0), за которым следует ":". Игнорирует комментарии,
+    # строковые значения и ключи во вложенных объектах/массивах.
+    function find_key_in_obj(buf, key, from, to,   i, n, depth, c, c2, ss, esc, klen, j) {
+      i = from + 1; n = to - 1; depth = 0; klen = length(key)
+      while (i <= n) {
+        c = substr(buf, i, 1)
+        if (c == "/" && i < n) {
+          c2 = substr(buf, i + 1, 1)
+          if (c2 == "/") {
+            i += 2
+            while (i <= n && substr(buf, i, 1) != "\n") i++
+            i++; continue
+          }
+          if (c2 == "*") {
+            i += 2
+            while (i < n && !(substr(buf, i, 1) == "*" && substr(buf, i + 1, 1) == "/")) i++
+            i += 2; continue
+          }
+        }
+        if (c == "\"") {
+          ss = i; i++; esc = 0
+          while (i <= n) {
+            c2 = substr(buf, i, 1)
+            if (esc) { esc = 0 }
+            else if (c2 == "\\") { esc = 1 }
+            else if (c2 == "\"") { break }
+            i++
+          }
+          if (depth == 0 && (i - ss + 1) == klen && substr(buf, ss, klen) == key) {
+            j = i + 1
+            while (j <= n && substr(buf, j, 1) ~ /[ \t\r\n]/) j++
+            if (j <= n && substr(buf, j, 1) == ":") return ss
+          }
+          i++; continue
+        }
+        if (c == "{" || c == "[") depth++
+        else if (c == "}" || c == "]") depth--
+        i++
+      }
+      return 0
+    }
+
     # Найти ключ key внутри [from,to] и убедиться, что его значение — ОБЪЕКТ.
     # Нужна для промежуточных уровней пути, в которые предстоит "войти".
     # out[1]/out[2] — скобки объекта, out[3] — позиция ключа.
     # 1 — нашли объект; 0 — ключа нет; 2 — ключ есть, но не объект/битые скобки.
     function locate_obj(buf, key, from, to, out,   kp, i, n, depth, instr, esc, c, ai) {
-      kp = index(substr(buf, from, to - from + 1), key)
+      kp = find_key_in_obj(buf, key, from, to)
       if (kp == 0) return 0
-      kp = from + kp - 1
       i = kp + length(key); n = to
       while (i <= n && substr(buf,i,1) != ":") i++
       if (i > n) return 2
@@ -192,9 +234,8 @@ jc_set_path() {
     # out[1]/out[2] — первая/последняя позиция значения, out[3] — позиция ключа.
     # 1 — нашли; 0 — ключа нет; 2 — ключ есть, но не удалось разобрать значение.
     function locate_value(buf, key, from, to, out,   kp, i, n, c, esc, instr, depth, openc, closec) {
-      kp = index(substr(buf, from, to - from + 1), key)
+      kp = find_key_in_obj(buf, key, from, to)
       if (kp == 0) return 0
-      kp = from + kp - 1
       i = kp + length(key); n = to
       while (i <= n && substr(buf,i,1) != ":") i++
       if (i > n) return 2

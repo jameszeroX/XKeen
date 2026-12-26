@@ -35,7 +35,7 @@ check_health() {
         _load_packages_info
         if ! _ensure_installed_packages; then
             printf "  ${red}Не удалось установить или проверить обязательные пакеты Entware${reset}\n"
-            return 1
+            exit 1
         fi
     fi
 
@@ -171,7 +171,7 @@ test_github() {
     if [ -n "$_gh_probe_url" ]; then
         _gh_probed="$_gh_probe_key"
         if [ -n "$gh_proxy_user" ]; then
-            printf "  Используется ${green}пользовательский прокси${reset}: ${yellow}$gh_proxy_user${reset}\n"
+            printf "  Используется ${green}пользовательский прокси${reset}: ${yellow}%s${reset}\n" "$gh_proxy_user"
         elif [ -n "$_mirror_cache" ] && [ -r "$_mirror_cache" ] && grep -q "__direct__" "$_mirror_cache" 2>/dev/null; then
             printf "  GitHub ${green}доступен${reset}. Продолжаем...\n"
         else
@@ -181,7 +181,7 @@ test_github() {
     fi
 
     if [ -n "$gh_proxy_user" ]; then
-        printf "  ${red}Ошибка${reset}: Указанный вами прокси $gh_proxy_user недоступен\n"
+        printf "  ${red}Ошибка${reset}: Указанный вами прокси %s недоступен\n" "$gh_proxy_user"
     else
         printf "  ${red}Ошибка${reset}: GitHub недоступен\n"
     fi
