@@ -1249,9 +1249,10 @@ load_user_ipset_family() {
 
 # Функция загрузки пользовательских исключений в ipset
 load_user_ipset() {
-    [ ! -f "$file_ip_exclude" ] && return
-    [ "$iptables_supported" = "true" ] && load_user_ipset_family user_exclude inet '([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?' "$file_ip_exclude"
-    [ "$ip6tables_supported" = "true" ] && load_user_ipset_family user_exclude6 inet6 '([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}(/[0-9]{1,3})?' "$file_ip_exclude"
+    if [ -f "$file_ip_exclude" ]; then
+        [ "$iptables_supported" = "true" ] && load_user_ipset_family user_exclude inet '([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?' "$file_ip_exclude"
+        [ "$ip6tables_supported" = "true" ] && load_user_ipset_family user_exclude6 inet6 '([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}(/[0-9]{1,3})?' "$file_ip_exclude"
+    fi
 
     # Обработка списка исключений из geo_exclude
     if [ -f "$ru_override" ]; then
@@ -1788,9 +1789,11 @@ get_port_redirect() {
         [ -n "$port" ] && echo "$port" && return 0
     elif [ "$name_client" = "mihomo" ]; then
         port=$(yq '.redir-port // ""' "$mihomo_config" 2>/dev/null)
+        case "$port" in ''|0|*[!0-9]*) port="" ;; esac
         if [ -z "$port" ]; then
             port=$(DSCP_FORCE_TAG="$dscp_force_proxy_tag" DSCP_FORCE_TAG_REDIRECT="${dscp_force_proxy_tag}-redirect" DSCP_FORCE_TAG_TPROXY="${dscp_force_proxy_tag}-tproxy" yq '.listeners[] | select(.type == "redir" and (.name // "") != strenv(DSCP_FORCE_TAG) and (.name // "") != strenv(DSCP_FORCE_TAG_REDIRECT) and (.name // "") != strenv(DSCP_FORCE_TAG_TPROXY)) | .port // ""' "$mihomo_config" 2>/dev/null | sed -n '1p')
         fi
+        case "$port" in ''|0|*[!0-9]*) port="" ;; esac
         [ -n "$port" ] && echo "$port" && return 0
     else
         return 1
@@ -1804,9 +1807,11 @@ get_port_tproxy() {
         [ -n "$port" ] && echo "$port" && return 0
     elif [ "$name_client" = "mihomo" ]; then
         port=$(yq '.tproxy-port // ""' "$mihomo_config" 2>/dev/null)
+        case "$port" in ''|0|*[!0-9]*) port="" ;; esac
         if [ -z "$port" ]; then
             port=$(DSCP_FORCE_TAG="$dscp_force_proxy_tag" DSCP_FORCE_TAG_REDIRECT="${dscp_force_proxy_tag}-redirect" DSCP_FORCE_TAG_TPROXY="${dscp_force_proxy_tag}-tproxy" yq '.listeners[] | select(.type == "tproxy" and (.name // "") != strenv(DSCP_FORCE_TAG) and (.name // "") != strenv(DSCP_FORCE_TAG_REDIRECT) and (.name // "") != strenv(DSCP_FORCE_TAG_TPROXY)) | .port // ""' "$mihomo_config" 2>/dev/null | sed -n '1p')
         fi
+        case "$port" in ''|0|*[!0-9]*) port="" ;; esac
         [ -n "$port" ] && echo "$port" && return 0
     else
         return 1
@@ -2205,19 +2210,21 @@ get_api_exclude_ports() {
     api_redir_result=""
 
     if [ -n "$api_static_json" ]; then
-        api_redir_result=$(echo "$api_static_json" | jq -r '
-          [
-            .[] | 
-            select(.disable != true) | 
-            if has("end-port") then 
-              "\(.port):\(.["end-port"])" 
-            else 
-              .port 
-            end |
-            select(. != "80" and . != "443")
-          ] | 
-          sort | 
-          join(",")')
+        api_redir_result=$(printf '%s' "$api_static_json" | jq -r '
+          if type == "array" then
+            [
+              .[] |
+              select(type == "object" and .disable != true and .port != null) |
+              if has("end-port") and .["end-port"] != null then
+                "\(.port):\(.["end-port"])"
+              else
+                (.port | tostring)
+              end |
+              select(. != "80" and . != "443")
+            ] |
+            sort |
+            join(",")
+          else empty end' 2>/dev/null)
     fi
 
     echo "$api_redir_result"
@@ -2328,7 +2335,7 @@ should_reset_policy_mark() {
 get_policy_mark() {
     _mark=""
     if [ -n "$api_policy_json" ] && [ -n "$1" ]; then
-        _mark=$(printf '%s' "$api_policy_json" | jq -r --arg pname "$1" 'if type == "array" then .[] else .[] end | select(.description | ascii_downcase == ($pname | ascii_downcase)) | .mark // empty' 2>/dev/null)
+        _mark=$(printf '%s' "$api_policy_json" | jq -r --arg pname "$1" 'if type == "array" then .[] else .[] end | select((.description // "" | ascii_downcase) == ($pname | ascii_downcase)) | .mark // empty' 2>/dev/null)
     fi
 
     if [ -n "$_mark" ]; then
@@ -2887,46 +2894,46 @@ if proxy_status; then
         [ "$_family" = "ip6tables" ] && [ "$ip6tables_supported" = "true" ] && save_cmd="ip6tables-save"
         [ -z "$save_cmd" ] && { _deletes=""; return; }
 
-        _deletes=$($save_cmd -t "$_table" 2>/dev/null | awk \
-            -v tag="$comment_tag" \
-            -v c1="$name_chain" \
-            -v c2="${name_chain}_out" \
-            -v c3="${name_chain}_force" \
-            -v c4="${name_chain}_divert" '
-            index($0, tag) &&
-            $1 == "-A" &&
-            $2 != c1 &&
-            $2 != c2 &&
-            $2 != c3 &&
-            $2 != c4 {
-                sub(/^-A /, "-D ")
-                print
-            }
-        ')
-
-        _blob=$( {
-            printf '*%s\n' "$_table"
-            printf ':%s -\n' "$name_chain"
-            { [ -n "$port_dscp_force_proxy" ] || [ -n "$policy_mark_full" ]; } && printf ':%s_force -\n' "$name_chain"
-            [ "$proxy_router" = "on" ] && printf ':%s_out -\n' "$name_chain"
-            _xkeen_use_divert "$_table" && printf ':%s_divert -\n' "$name_chain"
-            [ -n "$_deletes" ] && printf '%s\n' "$_deletes"
-            printf '%s' "$_rules"
-            printf 'COMMIT'
-        } )
-
         _restore_cmd="iptables-restore"
         [ "$_family" = "ip6tables" ] && _restore_cmd="ip6tables-restore"
 
         # Отказ restore = таблица осталась без правил xkeen до следующего
         # события netfilter, молча. До двух повторных попыток с нарастающей
         # паузой закрывают гонку с параллельной модификацией таблицы
-        # (delete-list строится по снапшоту iptables-save); стойкий отказ
-        # уходит в syslog — иначе диагностировать «прокси молча перестал
-        # перехватывать» нечем.
+        # (delete-list пересобирается по свежему снапшоту iptables-save на
+        # каждой попытке); стойкий отказ уходит в syslog — иначе
+        # диагностировать «прокси молча перестал перехватывать» нечем.
         _attempt=1
         _max_attempts=3
         while :; do
+            _deletes=$($save_cmd -t "$_table" 2>/dev/null | awk \
+                -v tag="$comment_tag" \
+                -v c1="$name_chain" \
+                -v c2="${name_chain}_out" \
+                -v c3="${name_chain}_force" \
+                -v c4="${name_chain}_divert" '
+                index($0, tag) &&
+                $1 == "-A" &&
+                $2 != c1 &&
+                $2 != c2 &&
+                $2 != c3 &&
+                $2 != c4 {
+                    sub(/^-A /, "-D ")
+                    print
+                }
+            ')
+
+            _blob=$( {
+                printf '*%s\n' "$_table"
+                printf ':%s -\n' "$name_chain"
+                { [ -n "$port_dscp_force_proxy" ] || [ -n "$policy_mark_full" ]; } && printf ':%s_force -\n' "$name_chain"
+                [ "$proxy_router" = "on" ] && printf ':%s_out -\n' "$name_chain"
+                _xkeen_use_divert "$_table" && printf ':%s_divert -\n' "$name_chain"
+                [ -n "$_deletes" ] && printf '%s\n' "$_deletes"
+                printf '%s' "$_rules"
+                printf 'COMMIT'
+            } )
+
             _restore_err=$(printf '%s\n' "$_blob" | "$_restore_cmd" --noflush 2>&1) && {
                 [ "$_attempt" -gt 1 ] && \
                 log_router "notice" "$_restore_cmd $_table: applied on retry $_attempt"
@@ -2951,10 +2958,20 @@ if proxy_status; then
     # нет, пакеты установленных UDP-потоков уходят мимо TPROXY.
     _xkeen_apply() {
         _xkeen_udp_conntrack_families=""
-        [ "$iptables_supported" = "true" ] && _xkeen_apply_table iptables mangle _xkeen_v4_mangle_rules || true
-        [ "$ip6tables_supported" = "true" ] && _xkeen_apply_table ip6tables mangle _xkeen_v6_mangle_rules || true
-        [ "$iptables_supported" = "true" ] && _xkeen_apply_table iptables nat _xkeen_v4_nat_rules || true
-        [ "$ip6tables_supported" = "true" ] && _xkeen_apply_table ip6tables nat _xkeen_v6_nat_rules || true
+        _apply_rc=0
+        if [ "$iptables_supported" = "true" ]; then
+            _xkeen_apply_table iptables mangle _xkeen_v4_mangle_rules || _apply_rc=1
+        fi
+        if [ "$ip6tables_supported" = "true" ]; then
+            _xkeen_apply_table ip6tables mangle _xkeen_v6_mangle_rules || _apply_rc=1
+        fi
+        if [ "$iptables_supported" = "true" ]; then
+            _xkeen_apply_table iptables nat _xkeen_v4_nat_rules || _apply_rc=1
+        fi
+        if [ "$ip6tables_supported" = "true" ]; then
+            _xkeen_apply_table ip6tables nat _xkeen_v6_nat_rules || _apply_rc=1
+        fi
+        return "$_apply_rc"
     }
 
     # Пока NDM держит цепочки снесёнными, пакет установленного UDP-потока
@@ -3218,6 +3235,9 @@ if proxy_status; then
             ipt -I "$chain" 1 -m conntrack --ctstate ESTABLISHED,RELATED $comment -j CONNMARK --restore-mark >/dev/null 2>&1
             for net in $network_dscp_force_proxy_tproxy; do
                 ipt -A "$chain" -p "$net" -m socket --transparent $comment -j MARK --set-mark "$table_mark" >/dev/null 2>&1
+            done
+            add_reply_return
+            for net in $network_dscp_force_proxy_tproxy; do
                 ipt -A "$chain" -p "$net" -m mark ! --mark 0 $comment -j CONNMARK --save-mark >/dev/null 2>&1
                 ipt -A "$chain" -p "$net" $comment -j TPROXY --on-ip "$proxy_ip" --on-port "$port_dscp_force_proxy_tproxy" --tproxy-mark "$table_mark" >/dev/null 2>&1
             done
@@ -3395,8 +3415,7 @@ if proxy_status; then
             fi
 
             proto_match="-p $net"
-            all_ports_proto_match=""
-            [ "$mode_proxy" = "TProxy" ] && all_ports_proto_match="$proto_match"
+            all_ports_proto_match="$proto_match"
 
             for dscp in $dscp_proxy; do
                 set -- -m conntrack ! --ctstate INVALID $proto_match -m dscp --dscp "$dscp" $comment -j "$name_chain"
@@ -3795,7 +3814,10 @@ USER_POLICIES_EOF
         _xkeen_cache_load
         [ "$iptables_supported" = "true" ] && configure_route 4
         [ "$ip6tables_supported" = "true" ] && configure_route 6
-        _xkeen_apply
+        if ! _xkeen_apply; then
+            _xkeen_release_nf_lock
+            exit 1
+        fi
         [ -n "$_xkeen_cur_wan" ] && printf '%s' "$_xkeen_cur_wan" > "$_xkeen_wan_state"
         _xkeen_release_nf_lock
         _xkeen_flush_udp_conntrack
@@ -3850,7 +3872,10 @@ USER_POLICIES_EOF
 
     # Атомарно применяем все аккумулированные правила одним
     # iptables-restore --noflush per (family, table).
-    _xkeen_apply
+    if ! _xkeen_apply; then
+        _xkeen_release_nf_lock
+        exit 1
+    fi
 
     # Блобы детерминированы конфигурацией — сохраняем для быстрых
     # последующих прогонов (см. _xkeen_cache_* выше).
@@ -4313,18 +4338,20 @@ _release_coldstart_guard() {
 # (тот же процесс уже владеет mutex'ом, например proxy_start вложенно
 # вызывает proxy_stop при TProxy 443-конфликте — не релизим).
 _acquire_proxy_mutex() {
+    _self_pid=$(readlink /proc/self 2>/dev/null)
+    case "$_self_pid" in ''|*[!0-9]*) _self_pid="$$" ;; esac
     if mkdir "$xkeen_rundir/proxy.mutex.d" 2>/dev/null; then
-        printf '%s\n' "$$" > "$xkeen_rundir/proxy.mutex.d/pid"
+        printf '%s\n' "$_self_pid" > "$xkeen_rundir/proxy.mutex.d/pid"
         return 0
     fi
     _mpid=$(cat "$xkeen_rundir/proxy.mutex.d/pid" 2>/dev/null)
-    if [ "$_mpid" = "$$" ]; then
+    if [ "$_mpid" = "$_self_pid" ]; then
         return 2
     fi
     if [ -z "$_mpid" ]; then
         usleep 100000 2>/dev/null || sleep 1
         _mpid=$(cat "$xkeen_rundir/proxy.mutex.d/pid" 2>/dev/null)
-        if [ "$_mpid" = "$$" ]; then
+        if [ "$_mpid" = "$_self_pid" ]; then
             return 2
         fi
     fi
@@ -4337,7 +4364,7 @@ _acquire_proxy_mutex() {
     [ "$(cat "$xkeen_rundir/proxy.mutex.d/pid" 2>/dev/null)" = "$_mpid" ] || return 1
     rm -rf "$xkeen_rundir/proxy.mutex.d"
     mkdir "$xkeen_rundir/proxy.mutex.d" 2>/dev/null || return 1
-    printf '%s\n' "$$" > "$xkeen_rundir/proxy.mutex.d/pid"
+    printf '%s\n' "$_self_pid" > "$xkeen_rundir/proxy.mutex.d/pid"
     return 0
 }
 
@@ -4348,17 +4375,19 @@ _release_proxy_mutex() {
 # Тот же mkdir-lock, что у netfilter-хука. Нужен stop/emergency_clear,
 # чтобы не сносить цепочки посреди iptables-restore на DHCP renew.
 _acquire_nf_lock() {
+    _self_pid=$(readlink /proc/self 2>/dev/null)
+    case "$_self_pid" in ''|*[!0-9]*) _self_pid="$$" ;; esac
     _xkeen_nf_lock="$xkeen_rundir/netfilter.lock.d"
     _xkeen_lock_owned=""
     _lock_try=0
     while [ "$_lock_try" -lt 50 ]; do
         if mkdir "$_xkeen_nf_lock" 2>/dev/null; then
             _xkeen_lock_owned=1
-            printf '%s' "$$" > "$_xkeen_nf_lock/pid"
+            printf '%s' "$_self_pid" > "$_xkeen_nf_lock/pid"
             return 0
         fi
         _lock_pid=$(cat "$_xkeen_nf_lock/pid" 2>/dev/null)
-        if [ "$_lock_pid" = "$$" ]; then
+        if [ "$_lock_pid" = "$_self_pid" ]; then
             return 2
         fi
         if [ -n "$_lock_pid" ] && ! kill -0 "$_lock_pid" 2>/dev/null; then
@@ -4645,7 +4674,7 @@ proxy_start() {
             if [ -n "$policy_mark" ] && [ -z "$port_donor" ]; then
                 port_exclude=$(get_port_exclude)
             fi
-            if { [ -n "$dscp_force_proxy" ] || [ -n "$policy_mark_full" ]; } || { ! proxy_status && { [ -n "$port_donor" ] || [ -n "$port_exclude" ] || [ "$mode_proxy" = "TProxy" ] || [ "$mode_proxy" = "Hybrid" ]; }; }; then
+            if { [ -n "$dscp_force_proxy" ] || [ -n "$policy_mark_full" ]; } || { ! proxy_status && [ "$mode_proxy" != "Other" ]; }; then
                 get_modules
             fi
             configure_dscp_force_proxy
