@@ -4828,7 +4828,7 @@ proxy_start() {
                     _hook_failed=0
                     if [ "$mode_proxy" != "Other" ] && ! sh "$file_netfilter_hook"; then
                         _hook_failed=1
-                        log_error_terminal "Не удалось применить netfilter-хук"
+                        log_warning_terminal "Не удалось применить netfilter-хук"
                     fi
                     # Последовательно: параллельный ipset restore больших RU-списков
                     # сразу после fork mihomo даёт пик RAM / OOM на слабых роутерах.
