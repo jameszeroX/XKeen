@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-27 19:07:28 MSK)
+
+Сборка из [`9748b72`](https://github.com/jameszeroX/XKeen/commit/9748b725c0071af39ce0089f3801bd7cc5ddb19f).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/267a4e07233c3f78653ceb145060470784af4a1b/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`d102fc6...9748b72`](https://github.com/jameszeroX/XKeen/compare/d102fc62ea5e47db853473a47efea5d0c62bf34e...9748b725c0071af39ce0089f3801bd7cc5ddb19f).
+
+###### Коммиты
+
+- Понизить уровень ошибки netfilter-хука #334 ([`9748b72`](https://github.com/jameszeroX/XKeen/commit/9748b725c0071af39ce0089f3801bd7cc5ddb19f)) — jameszeroX
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-27 18:26:06 MSK)
 
 Сборка из [`21b078f`](https://github.com/jameszeroX/XKeen/commit/21b078f9c2572440b2a289a296a22c8d5743c8cd).
