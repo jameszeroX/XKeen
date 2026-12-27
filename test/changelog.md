@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-27 12:58:30 MSK)
+
+Сборка из [`34cfb23`](https://github.com/jameszeroX/XKeen/commit/34cfb23b95c1944ac8c7dc242eaf8ab0798cf230).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/616e78e15704026b3050259b533ff4c720ebf94a/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`30c79ab...34cfb23`](https://github.com/jameszeroX/XKeen/compare/30c79ab7b8f921448b575a34975f4af77990fa36...34cfb23b95c1944ac8c7dc242eaf8ab0798cf230).
+
+###### Коммиты
+
+- fix: валидация CLI, коды возврата, jc_set_path и проверки системы ([`e1aa761`](https://github.com/jameszeroX/XKeen/commit/e1aa7619432a37e1b2112b356fe7533fb472e304)) — インフィニティ
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-24 14:20:19 MSK)
 
 Сборка из [`57e1f3a`](https://github.com/jameszeroX/XKeen/commit/57e1f3ad8bfc275004cebfa1d32de30f26b0335e).
