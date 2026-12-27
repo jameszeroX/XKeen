@@ -135,5 +135,51 @@ if command -v jq >/dev/null 2>&1; then
     check "get_api_exclude_ports: фильтрует integer 80/443 и записи без .port" "$ports" "8080"
 fi
 
+# 8. Замки различают повторный захват и конкуренцию из фонового subshell.
+for fn in _xkeen_read_self_pid _acquire_proxy_mutex _release_proxy_mutex _acquire_nf_lock _release_nf_lock; do
+    eval "$(extract_fn "$INIT_SRC" "$fn")"
+done
+usleep() { :; }
+for lock in proxy_mutex nf_lock; do
+    xkeen_rundir="$WORK/$lock"
+    mkdir "$xkeen_rundir"
+    case "$lock" in
+        proxy_mutex) pidfile="$xkeen_rundir/proxy.mutex.d/pid" ;;
+        nf_lock) pidfile="$xkeen_rundir/netfilter.lock.d/pid" ;;
+    esac
+
+    "_acquire_$lock"
+    check "$lock: захват в основном shell" "$?" 0
+    check "$lock: записан PID основного shell" "$(cat "$pidfile")" "$$"
+    "_acquire_$lock"
+    check "$lock: повторный захват в основном shell" "$?" 2
+    (
+        "_acquire_$lock"
+        printf '%s\n' "$?" > "$xkeen_rundir/contender"
+    ) &
+    wait "$!"
+    check "$lock: фоновый subshell видит занятый замок" "$(cat "$xkeen_rundir/contender")" 1
+    check "$lock: конкурент сохранил владельца" "$(cat "$pidfile")" "$$"
+    "_release_$lock"
+
+    (
+        "_acquire_$lock"
+        acquired=$?
+        owner=$(cat "$pidfile")
+        kill -0 "$owner" 2>/dev/null
+        alive=$?
+        "_acquire_$lock"
+        repeated=$?
+        "_release_$lock"
+        printf '%s\n' "$acquired:$owner:$alive:$repeated" > "$xkeen_rundir/background"
+    ) &
+    job=$!
+    wait "$job"
+    check "$lock: фоновый subshell записал свой живой PID и повторно захватил замок" \
+        "$(cat "$xkeen_rundir/background")" "0:$job:0:2"
+    [ ! -e "$pidfile" ]
+    check "$lock: замок освобождён после повторного захвата" "$?" 0
+done
+
 printf '\n=== пройдено: %s, провалено: %s ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

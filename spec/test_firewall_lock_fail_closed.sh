@@ -19,6 +19,7 @@ check() {
 extract() {
     awk -v name="$1" '$0 == name "() {" { on=1 } on { print } on && /^}/ { exit }' "$2"
 }
+eval "$(extract _xkeen_read_self_pid "$root/scripts/_xkeen/02_install/07_install_register/04_register_init.sh")"
 eval "$(extract _acquire_nf_lock "$root/scripts/_xkeen/02_install/07_install_register/04_register_init.sh")"
 eval "$(extract _release_nf_lock "$root/scripts/_xkeen/02_install/07_install_register/04_register_init.sh")"
 eval "$(extract clean_firewall "$root/scripts/_xkeen/02_install/07_install_register/04_register_init.sh")"
