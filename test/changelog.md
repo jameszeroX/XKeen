@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-27 13:08:20 MSK)
+
+Сборка из [`b905bb5`](https://github.com/jameszeroX/XKeen/commit/b905bb51ec27540eaf64da508bf28cbb74ab0c0b).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/73605d2a99f707de4ae00d2fc911a7f1a4ee213b/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`616e78e...b905bb5`](https://github.com/jameszeroX/XKeen/compare/616e78e15704026b3050259b533ff4c720ebf94a...b905bb51ec27540eaf64da508bf28cbb74ab0c0b).
+
+###### Коммиты
+
+- fix: загрузчики, geoipset trap/rc, cron, бэкапы и балансировщик -sb ([`86b94e6`](https://github.com/jameszeroX/XKeen/commit/86b94e67ca378e7cdc252de69d8f9d8c81500b3f)) — インフィニティ
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-27 12:58:30 MSK)
 
 Сборка из [`34cfb23`](https://github.com/jameszeroX/XKeen/commit/34cfb23b95c1944ac8c7dc242eaf8ab0798cf230).
