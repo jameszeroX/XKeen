@@ -4331,6 +4331,14 @@ _release_coldstart_guard() {
     return 0
 }
 
+# Встроенный read открывает /proc/self/stat в текущем shell, включая
+# фоновые subshell, где $$ по-прежнему содержит PID родительского shell.
+_xkeen_read_self_pid() {
+    local _stat_rest
+    IFS=' ' read -r _self_pid _stat_rest 2>/dev/null < /proc/self/stat || return 1
+    case "$_self_pid" in ''|0|*[!0-9]*) return 1 ;; esac
+}
+
 # Защита от параллельного входа в proxy_start/proxy_stop из двух
 # триггеров (cold_start vs xkeen -restart, два S05xkeen start
 # подряд от NDM и т.п.). Второй конкурент тихо выходит.
@@ -4338,8 +4346,8 @@ _release_coldstart_guard() {
 # (тот же процесс уже владеет mutex'ом, например proxy_start вложенно
 # вызывает proxy_stop при TProxy 443-конфликте — не релизим).
 _acquire_proxy_mutex() {
-    _self_pid=$(readlink /proc/self 2>/dev/null)
-    case "$_self_pid" in ''|*[!0-9]*) _self_pid="$$" ;; esac
+    local _self_pid
+    _xkeen_read_self_pid || return 1
     if mkdir "$xkeen_rundir/proxy.mutex.d" 2>/dev/null; then
         printf '%s\n' "$_self_pid" > "$xkeen_rundir/proxy.mutex.d/pid"
         return 0
@@ -4375,10 +4383,9 @@ _release_proxy_mutex() {
 # Тот же mkdir-lock, что у netfilter-хука. Нужен stop/emergency_clear,
 # чтобы не сносить цепочки посреди iptables-restore на DHCP renew.
 _acquire_nf_lock() {
-    _self_pid=$(readlink /proc/self 2>/dev/null)
-    case "$_self_pid" in ''|*[!0-9]*) _self_pid="$$" ;; esac
+    local _self_pid
+    _xkeen_read_self_pid || return 1
     _xkeen_nf_lock="$xkeen_rundir/netfilter.lock.d"
-    _xkeen_lock_owned=""
     _lock_try=0
     while [ "$_lock_try" -lt 50 ]; do
         if mkdir "$_xkeen_nf_lock" 2>/dev/null; then
@@ -4488,7 +4495,7 @@ enable_killswitch() {
     # При частичной неудаче файл остаётся (fail-closed), хук заблокирован,
     # снимется следующим clean_firewall/disable_killswitch.
     [ "$_ks_installed" -eq 1 ] && printf '%s\n' hold > "$xkeen_rundir/ks.hold" 2>/dev/null
-    _release_nf_lock
+    [ "$_ks_lock_rc" -eq 2 ] || _release_nf_lock
     [ "$_ks_failed" -eq 0 ] || return 1
     if [ "$1" = "hold" ]; then
         log_router "notice" "Kill-switch блокирует трафик политик XKeen на время перезапуска"

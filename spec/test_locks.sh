@@ -11,7 +11,7 @@
 
 # Модуль целиком не подключаем (он ходит в RCI роутера): берём ровно
 # проверяемые функции из реального файла — тест бьёт по реальному коду.
-SRC=/repo/scripts/_xkeen/02_install/07_install_register/04_register_init.sh
+SRC=${ROOT:-/repo}/scripts/_xkeen/02_install/07_install_register/04_register_init.sh
 
 extract() {
     awk "/^${1}\\(\\) \\{/,/^\\}/" "$SRC"
@@ -61,7 +61,7 @@ race_double_acquire_count() {
         export xkeen_rundir
 
         ( eval "slow_${fn}"; echo $? > "$xkeen_rundir/slow.rc" ) &
-        sleep 0.3
+        usleep 300000 2>/dev/null || sleep 0.3
         ( eval "fast_${fn}"; echo $? > "$xkeen_rundir/fast.rc" )
         wait
 
@@ -76,6 +76,7 @@ race_double_acquire_count() {
 }
 
 N=10
+eval "$(extract _xkeen_read_self_pid)"
 
 d=$(race_double_acquire_count _acquire_coldstart_guard coldstart.lock.d _gpid "$N")
 check "coldstart guard: конкурентный reclaim без двойного захвата" "$d/$N" "0/$N"
