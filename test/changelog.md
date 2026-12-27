@@ -1,5 +1,20 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-27 18:15:13 MSK)
+
+Сборка из [`2712a13`](https://github.com/jameszeroX/XKeen/commit/2712a13cef3e363e5710a4f69299faf46b59ad2a).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/e990fd0025e93db9f98a3a54c665624dde9f4dd3/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`73605d2...2712a13`](https://github.com/jameszeroX/XKeen/compare/73605d2a99f707de4ae00d2fc911a7f1a4ee213b...2712a13cef3e363e5710a4f69299faf46b59ad2a).
+
+###### Коммиты
+
+- fix: замки, retry iptables-restore, правила firewall и разбор RCI/Mihomo в S05xkeen ([`96f1bc6`](https://github.com/jameszeroX/XKeen/commit/96f1bc622b0a9b3c29fd39033bcd380bc82937d9)) — インフィニティ
+- fix: record the current shell PID in netfilter locks ([`2712a13`](https://github.com/jameszeroX/XKeen/commit/2712a13cef3e363e5710a4f69299faf46b59ad2a)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-27 13:08:20 MSK)
 
 Сборка из [`b905bb5`](https://github.com/jameszeroX/XKeen/commit/b905bb51ec27540eaf64da508bf28cbb74ab0c0b).
