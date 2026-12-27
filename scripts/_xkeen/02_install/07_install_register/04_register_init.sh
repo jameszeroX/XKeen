@@ -1791,7 +1791,7 @@ get_port_redirect() {
         port=$(yq '.redir-port // ""' "$mihomo_config" 2>/dev/null)
         case "$port" in ''|0|*[!0-9]*) port="" ;; esac
         if [ -z "$port" ]; then
-            port=$(DSCP_FORCE_TAG="$dscp_force_proxy_tag" DSCP_FORCE_TAG_REDIRECT="${dscp_force_proxy_tag}-redirect" DSCP_FORCE_TAG_TPROXY="${dscp_force_proxy_tag}-tproxy" yq '.listeners[] | select(.type == "redir" and (.name // "") != strenv(DSCP_FORCE_TAG) and (.name // "") != strenv(DSCP_FORCE_TAG_REDIRECT) and (.name // "") != strenv(DSCP_FORCE_TAG_TPROXY)) | .port // ""' "$mihomo_config" 2>/dev/null | sed -n '1p')
+            port=$(DSCP_FORCE_TAG="$dscp_force_proxy_tag" DSCP_FORCE_TAG_REDIRECT="${dscp_force_proxy_tag}-redirect" DSCP_FORCE_TAG_TPROXY="${dscp_force_proxy_tag}-tproxy" yq '.listeners[] | select(.type == "redir" and (.name // "") != strenv(DSCP_FORCE_TAG) and (.name // "") != strenv(DSCP_FORCE_TAG_REDIRECT) and (.name // "") != strenv(DSCP_FORCE_TAG_TPROXY)) | .port // ""' "$mihomo_config" 2>/dev/null | sed -n '/^[1-9][0-9]*$/{p;q;}')
         fi
         case "$port" in ''|0|*[!0-9]*) port="" ;; esac
         [ -n "$port" ] && echo "$port" && return 0
@@ -1809,7 +1809,7 @@ get_port_tproxy() {
         port=$(yq '.tproxy-port // ""' "$mihomo_config" 2>/dev/null)
         case "$port" in ''|0|*[!0-9]*) port="" ;; esac
         if [ -z "$port" ]; then
-            port=$(DSCP_FORCE_TAG="$dscp_force_proxy_tag" DSCP_FORCE_TAG_REDIRECT="${dscp_force_proxy_tag}-redirect" DSCP_FORCE_TAG_TPROXY="${dscp_force_proxy_tag}-tproxy" yq '.listeners[] | select(.type == "tproxy" and (.name // "") != strenv(DSCP_FORCE_TAG) and (.name // "") != strenv(DSCP_FORCE_TAG_REDIRECT) and (.name // "") != strenv(DSCP_FORCE_TAG_TPROXY)) | .port // ""' "$mihomo_config" 2>/dev/null | sed -n '1p')
+            port=$(DSCP_FORCE_TAG="$dscp_force_proxy_tag" DSCP_FORCE_TAG_REDIRECT="${dscp_force_proxy_tag}-redirect" DSCP_FORCE_TAG_TPROXY="${dscp_force_proxy_tag}-tproxy" yq '.listeners[] | select(.type == "tproxy" and (.name // "") != strenv(DSCP_FORCE_TAG) and (.name // "") != strenv(DSCP_FORCE_TAG_REDIRECT) and (.name // "") != strenv(DSCP_FORCE_TAG_TPROXY)) | .port // ""' "$mihomo_config" 2>/dev/null | sed -n '/^[1-9][0-9]*$/{p;q;}')
         fi
         case "$port" in ''|0|*[!0-9]*) port="" ;; esac
         [ -n "$port" ] && echo "$port" && return 0
@@ -2911,13 +2911,16 @@ if proxy_status; then
                 -v c1="$name_chain" \
                 -v c2="${name_chain}_out" \
                 -v c3="${name_chain}_force" \
-                -v c4="${name_chain}_divert" '
+                -v c4="${name_chain}_divert" \
+                -v ks="${name_chain}_killswitch" '
                 index($0, tag) &&
                 $1 == "-A" &&
                 $2 != c1 &&
                 $2 != c2 &&
                 $2 != c3 &&
-                $2 != c4 {
+                $2 != c4 &&
+                $2 != ks &&
+                index($0, "-j " ks) == 0 {
                     sub(/^-A /, "-D ")
                     print
                 }
@@ -2956,6 +2959,17 @@ if proxy_status; then
     # потоки игр/голоса), затем nat (REDIRECT, TCP). Применение nat (iptables-save,
     # awk, restore) не должно задерживать восстановление mangle: пока цепочки
     # нет, пакеты установленных UDP-потоков уходят мимо TPROXY.
+    # Jump Kill-switch delete-list не удаляет: он снимается здесь и только
+    # когда применились все таблицы, иначе часть трафика пошла бы напрямую.
+    _xkeen_unlink_killswitch() {
+        if [ "$iptables_supported" = "true" ]; then
+            while iptables -w -t mangle -D PREROUTING $comment -j "${name_chain}_killswitch" >/dev/null 2>&1; do :; done
+        fi
+        if [ "$ip6tables_supported" = "true" ]; then
+            while ip6tables -w -t mangle -D PREROUTING $comment -j "${name_chain}_killswitch" >/dev/null 2>&1; do :; done
+        fi
+    }
+
     _xkeen_apply() {
         _xkeen_udp_conntrack_families=""
         _apply_rc=0
@@ -2971,6 +2985,7 @@ if proxy_status; then
         if [ "$ip6tables_supported" = "true" ]; then
             _xkeen_apply_table ip6tables nat _xkeen_v6_nat_rules || _apply_rc=1
         fi
+        [ "$_apply_rc" -eq 0 ] && _xkeen_unlink_killswitch
         return "$_apply_rc"
     }
 
@@ -3816,6 +3831,8 @@ USER_POLICIES_EOF
         [ "$ip6tables_supported" = "true" ] && configure_route 6
         if ! _xkeen_apply; then
             _xkeen_release_nf_lock
+            _xkeen_flush_udp_conntrack
+            _xkeen_sync_deny_mac_ipset
             exit 1
         fi
         [ -n "$_xkeen_cur_wan" ] && printf '%s' "$_xkeen_cur_wan" > "$_xkeen_wan_state"
@@ -3874,6 +3891,8 @@ USER_POLICIES_EOF
     # iptables-restore --noflush per (family, table).
     if ! _xkeen_apply; then
         _xkeen_release_nf_lock
+        _xkeen_flush_udp_conntrack
+        _xkeen_sync_deny_mac_ipset
         exit 1
     fi
 
@@ -4713,8 +4732,8 @@ proxy_start() {
             fi
             : > "$xkeen_rundir/ready"
             rm -f "$xkeen_rundir/ks.hold"
+            # ready не удаляется: следующее событие NDM повторит применение
             if [ "$mode_proxy" != "Other" ] && ! sh "$file_netfilter_hook"; then
-                rm -f "$xkeen_rundir/ready"
                 log_error_terminal "Не удалось применить netfilter-хук"
                 _release_coldstart_guard
                 if [ "$_ps_mutex_rc" -eq 0 ]; then
@@ -4804,23 +4823,21 @@ proxy_start() {
                     # restore внутри хука остаётся заблокированным; сам
                     # jump хук снесёт своим delete-list по тегу.
                     rm -f "$xkeen_rundir/ks.hold"
+                    # При ошибке запуск доводится до конца (ipset, watchdog), а
+                    # ready сохраняется, чтобы NDM повторил применение правил.
+                    _hook_failed=0
                     if [ "$mode_proxy" != "Other" ] && ! sh "$file_netfilter_hook"; then
-                        rm -f "$xkeen_rundir/ready"
+                        _hook_failed=1
                         log_error_terminal "Не удалось применить netfilter-хук"
-                        _release_coldstart_guard
-                        if [ "$_ps_mutex_rc" -eq 0 ]; then
-                            _release_proxy_mutex
-                            trap - INT TERM HUP EXIT
-                        fi
-                        return 1
                     fi
                     # Последовательно: параллельный ipset restore больших RU-списков
                     # сразу после fork mihomo даёт пик RAM / OOM на слабых роутерах.
                     [ "$iptables_supported" = "true" ] && [ -f "$ru_exclude_ipv4" ] && load_ipset geo_exclude "$ru_exclude_ipv4" inet
                     [ "$ip6tables_supported" = "true" ] && [ -f "$ru_exclude_ipv6" ] && load_ipset geo_exclude6 "$ru_exclude_ipv6" inet6
                     load_user_ipset
-                    keep_killswitch="off"
-                    if disable_killswitch; then
+                    if [ "$_hook_failed" -eq 1 ]; then
+                        echo -e "  ${yellow}XKeen${reset} запущен, но правила применены ${red}не полностью${reset}; повтор произойдёт по следующему событию netfilter" >&2
+                    elif keep_killswitch="off"; disable_killswitch; then
                         echo -e "  ${yellow}XKeen${reset} ${green}запущен${reset} в режиме ${light_blue}${mode_proxy}${reset} на ядре ${yellow}$core_title${reset}"
                     else
                         echo -e "  ${yellow}XKeen${reset} запущен, но не удалось подтвердить отключение Kill-switch; часть трафика может оставаться заблокированной" >&2
@@ -4861,7 +4878,11 @@ proxy_start() {
                         fi
                     fi
                     [ "$mode_proxy" = "Other" ] && echo -e "  Функция прозрачного прокси ${red}не активна${reset}. Направляйте соединения на ${yellow}${core_title}${reset} вручную"
-                    log_router "notice" "XKeen успешно запущен в режиме $mode_proxy на ядре $core_title"
+                    if [ "$_hook_failed" -eq 0 ]; then
+                        log_router "notice" "XKeen успешно запущен в режиме $mode_proxy на ядре $core_title"
+                    else
+                        log_router "err" "XKeen запущен с неполными правилами в режиме $mode_proxy на ядре $core_title"
+                    fi
                     _release_coldstart_guard
                     if [ "$check_fd" = "on" ]; then
                         cleanup_fd_monitor
@@ -4873,7 +4894,7 @@ proxy_start() {
                         _release_proxy_mutex
                         trap - INT TERM HUP EXIT
                     fi
-                    return 0
+                    return "$_hook_failed"
                 fi
                 attempt=$((attempt + 1))
             done
