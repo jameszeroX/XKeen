@@ -586,8 +586,10 @@ sb_apply_node() {
 # запуске с аппаратной кнопки терминала нет, и это единственная обратная связь.
 sb_syslog() {
     local module="$xinfo_dir/09_info_journal.sh"
-    [ -r "$module" ] || return 0
-    . "$module"
+    if ! type _xkeen_journal >/dev/null 2>&1; then
+        [ -r "$module" ] || return 0
+        . "$module"
+    fi
     _xkeen_journal "$xkeen_config" /opt/var/log/xkeen XKeen notice "$1"
 }
 
