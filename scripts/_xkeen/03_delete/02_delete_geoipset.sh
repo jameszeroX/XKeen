@@ -28,6 +28,7 @@ delete_geoipset() {
 
     ipset flush geo_exclude 2>/dev/null
     ipset flush geo_exclude6 2>/dev/null
+    rm -f /tmp/.xkeen/geo_exclude.stamp /tmp/.xkeen/geo_exclude6.stamp 2>/dev/null
 
     [ -f "$ru_exclude_ipv4" ] && rm -f "$ru_exclude_ipv4" 2>/dev/null
     [ -f "$ru_exclude_ipv6" ] && rm -f "$ru_exclude_ipv6" 2>/dev/null
@@ -40,6 +41,7 @@ delete_geoipset() {
 delete_geoipset_key() {
     ipset flush geo_exclude 2>/dev/null
     ipset flush geo_exclude6 2>/dev/null
+    rm -f /tmp/.xkeen/geo_exclude.stamp /tmp/.xkeen/geo_exclude6.stamp 2>/dev/null
 
     [ -f "$ru_exclude_ipv4" ] && rm -f "$ru_exclude_ipv4" 2>/dev/null
     [ -f "$ru_exclude_ipv6" ] && rm -f "$ru_exclude_ipv6" 2>/dev/null
