@@ -4540,7 +4540,12 @@ enable_killswitch() {
         if [ "$_ks_family" = "ip6tables" ] && [ "$ip6tables_supported" != "true" ]; then continue; fi
         _ks_restore="${_ks_family}-restore"
         _ks_has_jump=0
-        "$_ks_family" -w -t mangle -S PREROUTING 2>/dev/null | grep -q -- "-j ${name_chain}_killswitch" && _ks_has_jump=1
+        _ks_pre=$("$_ks_family" -w -t mangle -nL PREROUTING 2>/dev/null) || {
+            log_router "err" "Cannot verify Kill-switch in $_ks_family PREROUTING"
+            _ks_failed=1
+            continue
+        }
+        printf '%s\n' "$_ks_pre" | grep -Eq "^${name_chain}_killswitch[[:space:]]" && _ks_has_jump=1
         if [ "$_ks_family" = "iptables" ]; then
             _ks_local="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16"
         else
@@ -4572,7 +4577,10 @@ enable_killswitch() {
     # файла позволяет хуку применить прокси-набор и снести свежий jump.
     # При частичной неудаче файл остаётся (fail-closed), хук заблокирован,
     # снимется следующим clean_firewall/disable_killswitch.
-    [ "$_ks_installed" -eq 1 ] && printf '%s\n' hold > "$xkeen_rundir/ks.hold" 2>/dev/null
+    if [ "$_ks_installed" -ne 1 ] || ! printf '%s\n' hold > "$xkeen_rundir/ks.hold"; then
+        log_router "err" "Kill-switch: no active rules or cannot persist ks.hold"
+        _ks_failed=1
+    fi
     [ "$_ks_lock_rc" -eq 2 ] || _release_nf_lock
     [ "$_ks_failed" -eq 0 ] || return 1
     if [ "$1" = "hold" ]; then
@@ -4608,12 +4616,12 @@ disable_killswitch() {
         "$_dk_family" -w -t mangle -nL "$_dk_chain" >/dev/null 2>&1 || continue
 
         while "$_dk_family" -w -t mangle -D PREROUTING $comment -j "$_dk_chain" >/dev/null 2>&1; do :; done
-        _dk_rules=$("$_dk_family" -w -t mangle -S PREROUTING 2>/dev/null) || {
+        _dk_rules=$("$_dk_family" -w -t mangle -nL PREROUTING 2>/dev/null) || {
             _dk_failed=1
             log_router "err" "Не удалось проверить jump Kill-switch в $_dk_family"
             continue
         }
-        if printf '%s\n' "$_dk_rules" | grep -Fq -- "-j $_dk_chain"; then
+        if printf '%s\n' "$_dk_rules" | grep -Eq "^$_dk_chain[[:space:]]"; then
             _dk_failed=1
             log_router "err" "Не удалось удалить jump Kill-switch в $_dk_family"
             continue

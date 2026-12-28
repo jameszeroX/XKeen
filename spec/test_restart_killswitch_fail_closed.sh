@@ -3,6 +3,7 @@ set -u
 
 root=${ROOT:-/repo}
 work=$(mktemp -d) || exit 1
+xkeen_rundir="$work"
 trap 'rm -rf "$work"' EXIT INT TERM
 pass=0
 fail=0
@@ -42,8 +43,8 @@ _ks_load_marks_from_hook() { return 0; }
 enable_killswitch() { return "$enable_result"; }
 proxy_stop() { proxy_stop_count=$((proxy_stop_count + 1)); return 0; }
 proxy_start() { proxy_start_count=$((proxy_start_count + 1)); return 0; }
-log_error_router() { :; }
-log_warning_router() { :; }
+log_router() { :; }
+disable_killswitch() { return 0; }
 # shellcheck disable=SC2034
 yellow=''
 # shellcheck disable=SC2034
@@ -66,6 +67,12 @@ keep_killswitch=off
 restart_sequence restart on
 check 'successful hold setup proceeds with restart' "$_cmd_rc/$proxy_stop_count/$proxy_start_count" 0/1/1
 check 'successful hold setup is retained through stop' "$keep_killswitch" on
+
+touch "$xkeen_rundir/ks.hold"
+: > "$file_netfilter_hook"
+keep_killswitch=off
+restart_sequence restart on
+check 'existing hold survives an empty hook' "$keep_killswitch" on
 
 printf '\n=== passed: %s, failed: %s ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
