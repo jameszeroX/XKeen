@@ -4506,7 +4506,9 @@ enable_killswitch() {
     # файла позволяет хуку применить прокси-набор и снести свежий jump.
     # При частичной неудаче файл остаётся (fail-closed), хук заблокирован,
     # снимется следующим clean_firewall/disable_killswitch.
-    if [ "$_ks_installed" -ne 1 ] || ! printf '%s\n' hold > "$xkeen_rundir/ks.hold"; then
+    _ks_hold_tmp="$xkeen_rundir/ks.hold.$$"
+    if [ "$_ks_installed" -ne 1 ] || [ -d "$xkeen_rundir/ks.hold" ] || ! printf '%s\n' hold > "$_ks_hold_tmp" || ! mv -f "$_ks_hold_tmp" "$xkeen_rundir/ks.hold"; then
+        rm -f "$_ks_hold_tmp" 2>/dev/null
         log_router "err" "Kill-switch: no active rules or cannot persist ks.hold"
         _ks_failed=1
     fi
