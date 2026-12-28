@@ -2,6 +2,8 @@
 set -u
 
 root=${ROOT:-/repo}
+xkeen_rundir=$(mktemp -d) || exit 1
+trap 'rm -rf "$xkeen_rundir"' EXIT
 pass=0
 fail=0
 extract() {
@@ -43,8 +45,8 @@ _release_nf_lock() { release_count=$((release_count + 1)); return 0; }
 iptables() {
     case "$*" in
         *' -nL xkeen_test_killswitch'*) [ "$chain_exists" = true ] ;;
-        *' -S PREROUTING'*)
-            [ "$jump_exists" = true ] && printf '%s\n' '-A PREROUTING --comment xkeen-test -j xkeen_test_killswitch'
+        *' -nL PREROUTING'*)
+            [ "$jump_exists" = true ] && printf '%s\n' 'xkeen_test_killswitch all -- /* xkeen-test */'
             return 0
             ;;
         *' -D PREROUTING'*)
@@ -66,7 +68,7 @@ iptables() {
     esac
 }
 ip6tables() { return 0; }
-log_error_router() { :; }
+log_router() { :; }
 
 delete_fail=true
 disable_killswitch
@@ -108,6 +110,31 @@ disable_killswitch
 rc=$?
 check 'lock acquisition failure returns failure' "$rc" 1
 check 'lock acquisition failure does not release foreign lock' "$release_count" "$release_before"
+
+eval "$(extract enable_killswitch "$root/scripts/_xkeen/02_install/07_install_register/04_register_init.sh")"
+policy_mark=0x1; policy_mark_full=''; user_policies=''; killswitch=on
+lock_result=0
+iptables_supported=false
+enable_killswitch hold
+check 'no active family cannot establish hold' "$?" 1
+iptables_supported=true
+iptables() { return 1; }
+enable_killswitch hold
+check 'failed PREROUTING query aborts hold' "$?" 1
+iptables() { echo 'xkeen_test_killswitch all -- /* xkeen-test */'; }
+printf '%s\n' '#!/bin/sh' 'cat > "$capture"' > "$xkeen_rundir/iptables-restore"
+chmod 700 "$xkeen_rundir/iptables-restore" || exit 1
+export capture="$xkeen_rundir/blob"
+PATH="$xkeen_rundir:$PATH"
+[ "$(command -v iptables-restore)" = "$xkeen_rundir/iptables-restore" ] || exit 1
+enable_killswitch hold
+check 'existing jump permits hold' "$?" 0
+check 'existing jump not duplicated' "$(grep -c '^-A PREROUTING ' "$capture")" 0
+check 'hold recorded' "$(cat "$xkeen_rundir/ks.hold")" hold
+rm "$xkeen_rundir/ks.hold"
+mkdir "$xkeen_rundir/ks.hold"
+enable_killswitch hold 2>/dev/null
+check 'hold write failure reported' "$?" 1
 
 printf '\n=== passed: %s, failed: %s ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
