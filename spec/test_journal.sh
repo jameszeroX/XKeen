@@ -19,10 +19,21 @@ echo '{"xkeen":{/* JSONC */"logging":{"mode":"file","level":"warn","max_kb":1}}}
 emit notice skipped
 [ ! -e "$dir" ]
 emit warn warning
-grep -q warning "$file"
+grep -Fq '[warn] [XKeen] warning' "$file"
+# Embedded newlines must be flattened into a single log line
+emit err "line1
+line2"
+grep -Fq '[err] [XKeen] line1 line2' "$file"
+# Contended lock released quickly must succeed via retry instead of dropping
+mkdir "$dir/.writer"
+(usleep 80000 2>/dev/null || :; rmdir "$dir/.writer") &
+emit err after_lock_retry
+wait
+grep -Fq '[err] [XKeen] after_lock_retry' "$file"
+[ ! -d "$dir/.writer" ]
 emit err "$(awk 'BEGIN{for(i=0;i<960;i++)printf "x"}')"
 emit err rotated
-[ -s "$file.1" ] && grep -q rotated "$file" || exit 1
+[ -s "$file.1" ] && grep -Fq '[err] [XKeen] rotated' "$file" || exit 1
 [ "$(wc -c < "$file.1")" -le 1024 ]
 case "$(ls -ldn "$file")" in
     '-rw------- '*) ;;
@@ -37,4 +48,4 @@ emit err private
 echo '{"xkeen":' > "$cfg"
 emit err private
 [ "$(wc -l < "$work/sys")" -eq 1 ]
-echo "OK: syslog, off, JSONC, filtering, rotation, permissions, symlink, invalid input"
+echo "OK: syslog, off, JSONC, filtering, tag, newlines, stale lock, rotation, permissions, symlink, invalid input"

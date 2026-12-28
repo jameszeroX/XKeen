@@ -27,12 +27,31 @@ _journal_strip() {
     }' "$@"
 }
 
+_journal_acquire_lock() {
+    local lock="$1" attempt=0
+    while [ "$attempt" -lt 4 ]; do
+        if mkdir "$lock" 2>/dev/null; then
+            return 0
+        fi
+        attempt=$((attempt + 1))
+        if [ "$attempt" -eq 2 ] && [ -d "$lock" ] && [ ! -L "$lock" ]; then
+            if [ -n "$(find "$lock" -prune -mmin +1 2>/dev/null)" ]; then
+                rmdir "$lock" 2>/dev/null || :
+                continue
+            fi
+        fi
+        usleep 50000 2>/dev/null || :
+    done
+    return 1
+}
+
 _journal_write() (
     umask 077
     dir=$1
     limit=$2
     level=$3
-    shift 3
+    tag=$4
+    msg=$5
     [ ! -L "$dir" ] || exit 1
     [ -d "$dir" ] || mkdir -m 700 "$dir" || exit 1
     meta=$(ls -ldn "$dir") || exit 1
@@ -44,19 +63,22 @@ _journal_write() (
     if [ "$dir" = /opt/var/log/xkeen ] && [ -d /tmp/.xkeen ] && [ ! -L /tmp/.xkeen ]; then
         lock=/tmp/.xkeen/journal.writer
     fi
-    mkdir "$lock" || exit 1
+    _journal_acquire_lock "$lock" || exit 1
     trap 'rmdir "$lock"' EXIT
     trap 'exit 1' HUP INT TERM
     for target in "$file" "$file.1"; do
         [ ! -L "$target" ] || exit 1
         if [ -e "$target" ]; then
             [ -f "$target" ] || exit 1
-            ls -ldn "$target" | awk '$1=="-rw-------" && $2==1 && $3==0 {ok=1} END {exit !ok}' || exit 1
+            meta=$(ls -ldn "$target") || exit 1
+            printf '%s\n' "$meta" | awk '$1=="-rw-------" && $2==1 && $3==0 {ok=1} END {exit !ok}' || exit 1
         fi
     done
     LC_ALL=C
     export LC_ALL
-    line="$(date '+%Y-%m-%dT%H:%M:%S%z') [$level] $1"
+    clean_tag=$(printf '%s' "$tag" | tr '\r\n' '  ')
+    clean_msg=$(printf '%s' "$msg" | tr '\r\n' '  ')
+    line="$(date '+%Y-%m-%dT%H:%M:%S%z') [$level] [$clean_tag] $clean_msg"
     bytes=$(printf '%s\n' "$line" | wc -c)
     [ "$bytes" -le "$limit" ] || exit 1
     if [ -f "$file" ]; then
@@ -68,32 +90,50 @@ _journal_write() (
     printf '%s\n' "$line" >> "$file"
 )
 
-_xkeen_journal() {
-    local config="$1" dir="$2" tag="$3" level="$4" msg="$5" opts
-    opts="syslog notice 1024"
-    if [ -e "$config" ] || [ -L "$config" ]; then
-        [ -f "$config" ] && [ -r "$config" ] || return 0
-        opts=$(_journal_strip "$config" | jq -ser '
-            if length != 1 then error("invalid config") else .[0].xkeen end |
-            if . == null or (has("logging") | not) then {} else .logging end |
-            if type != "object" then error("invalid logging") else . end |
-            (if has("mode") then .mode else "syslog" end) as $m |
-            (if has("level") then .level else "notice" end) as $l |
-            (if has("max_kb") then .max_kb else 1024 end) as $k |
-            if ($m=="file" or $m=="off" or $m=="syslog") and
-               ($l=="notice" or $l=="warn" or $l=="err") and
-               ($k|type=="number" and .>=1 and .<=10240 and floor==.)
-            then "\($m) \($l) \($k)" else error("invalid logging") end
-        ' 2>/dev/null) || return 0
+_journal_read_opts() {
+    local config="$1" stamp=""
+    if [ ! -e "$config" ] && [ ! -L "$config" ]; then
+        _xkeen_journal_cache_key=""
+        _xkeen_journal_cache_opts="syslog notice 1024"
+        return 0
     fi
+    [ -f "$config" ] && [ -r "$config" ] || return 1
+    stamp=$(stat -t "$config" 2>/dev/null || :)
+    if [ -n "$stamp" ] && [ "${_xkeen_journal_cache_key:-}" = "$config:$stamp" ] && [ -n "${_xkeen_journal_cache_opts:-}" ]; then
+        return 0
+    fi
+    _xkeen_journal_cache_opts=$(_journal_strip "$config" | jq -ser '
+        if length != 1 then error("invalid config") else .[0].xkeen end |
+        if . == null or (has("logging") | not) then {} else .logging end |
+        if type != "object" then error("invalid logging") else . end |
+        (if has("mode") then .mode else "syslog" end) as $m |
+        (if has("level") then .level else "notice" end) as $l |
+        (if has("max_kb") then .max_kb else 1024 end) as $k |
+        if ($m=="file" or $m=="off" or $m=="syslog") and
+           ($l=="notice" or $l=="warn" or $l=="err") and
+           ($k|type=="number" and .>=1 and .<=10240 and floor==.)
+        then "\($m) \($l) \($k)" else error("invalid logging") end
+    ' 2>/dev/null) || {
+        _xkeen_journal_cache_key=""
+        _xkeen_journal_cache_opts=""
+        return 1
+    }
+    _xkeen_journal_cache_key="${stamp:+$config:$stamp}"
+    return 0
+}
+
+_xkeen_journal() {
+    local config="$1" dir="$2" tag="$3" level="$4" msg="$5"
+    _journal_read_opts "$config" || return 0
     # Values above are drawn from a fixed vocabulary and a bounded integer.
-    set -- $opts
+    # shellcheck disable=SC2086
+    set -- $_xkeen_journal_cache_opts
     case "$2:$level" in
         err:err|warn:warn|warn:err|notice:*) ;;
         *) return 0 ;;
     esac
     case "$1" in
         syslog) logger -p "$level" -t "$tag" "$msg" || : ;;
-        file) _journal_write "$dir" "$(($3 * 1024))" "$level" "$msg" 2>/dev/null || : ;;
+        file) _journal_write "$dir" "$(($3 * 1024))" "$level" "$tag" "$msg" 2>/dev/null || : ;;
     esac
 }

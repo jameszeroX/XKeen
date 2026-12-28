@@ -134,8 +134,10 @@ fi
 # Функция журналирования
 log_router() {
     local module=/opt/sbin/.xkeen/01_info/09_info_journal.sh
-    [ -r "$module" ] || return 0
-    . "$module"
+    if ! type _xkeen_journal >/dev/null 2>&1; then
+        [ -r "$module" ] || return 0
+        . "$module"
+    fi
     _xkeen_journal /opt/etc/xkeen/xkeen.json /opt/var/log/xkeen "$name_app" "$1" "$2"
 }
 
@@ -844,6 +846,20 @@ validate_xkeen_json() {
   Файл '${yellow}xkeen.json${reset}' имеет неверную структуру
   Запуск прокси невозможен
 "
+    fi
+
+    jq_log_check='
+      if has("xkeen") and (.xkeen | type == "object") and (.xkeen | has("logging")) then
+        .xkeen.logging | type == "object" and
+        ((has("mode") | not) or (.mode == "syslog" or .mode == "file" or .mode == "off")) and
+        ((has("level") | not) or (.level == "notice" or .level == "warn" or .level == "err")) and
+        ((has("max_kb") | not) or (.max_kb | type == "number" and . >= 1 and . <= 10240 and floor == .))
+      else
+        true
+      end
+    '
+    if ! _xkeen_cached_json | jq -e "$jq_log_check" >/dev/null 2>&1; then
+        log_warning_terminal "Секция xkeen.logging в xkeen.json содержит неверные значения (ожидаются mode: syslog|file|off, level: notice|warn|err, max_kb: 1..10240); сообщения журнала службы будут пропускаться"
     fi
 
     return 0
@@ -2672,8 +2688,10 @@ restart_script() {
 
 log_router() {
     local module=/opt/sbin/.xkeen/01_info/09_info_journal.sh
-    [ -r "$module" ] || return 0
-    . "$module"
+    if ! type _xkeen_journal >/dev/null 2>&1; then
+        [ -r "$module" ] || return 0
+        . "$module"
+    fi
     _xkeen_journal /opt/etc/xkeen/xkeen.json /opt/var/log/xkeen "$name_app" "$1" "$2"
 }
 
