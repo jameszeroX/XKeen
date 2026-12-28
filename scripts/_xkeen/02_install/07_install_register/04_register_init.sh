@@ -2657,6 +2657,7 @@ EOL
     inject_var gomemlimit_value "$gomemlimit_value"
     inject_var killswitch "$killswitch"
     inject_var allow_noisp "$allow_noisp"
+    inject_var renew_clients "${renew_clients:-}"
 
     cat >> "$file_netfilter_hook" <<'EOL'
 
@@ -2968,6 +2969,78 @@ if proxy_status; then
         if [ "$ip6tables_supported" = "true" ]; then
             while ip6tables -w -t mangle -D PREROUTING $comment -j "${name_chain}_killswitch" >/dev/null 2>&1; do :; done
         fi
+    }
+
+    # Reuse the generated IPv4 RETURN conditions, including GeoIP override.
+    # This runs only on a cache miss. Never save the Direct token in ctmark.
+    _renew_classify() {
+        [ -n "$renew_clients" ] || return 0
+        local direct
+        direct=$(printf '%s\n%s\n%s\n' "$_xkeen_v4_nat_rules" "===mangle===" "$_xkeen_v4_mangle_rules" |
+            awk -v clients="$renew_clients" -v chain="$name_chain" -v tag="$comment_tag" \
+                -v force="$dscp_force_proxy" -v full="$policy_mark_full" -v mode="$mode_proxy" -v tmark="$table_mark" \
+                -v ports="$port_donor" -v proxy="$dscp_proxy" '
+            BEGIN {
+                n=split(clients, client, "\n")
+                if (force=="") force=61
+                guard=" -m dscp ! --dscp " force
+                if (full!="") guard=guard " -m connmark ! --mark " full
+                proto=(mode=="Hybrid" ? "tcp" : "")
+            }
+            function emit(condition, lan,   i,p,line) {
+                if (condition=="" || seen[condition]++) return
+                for(i=1;i<=n;i++) {
+                    split(client[i],p," ")
+                    line="-A PREROUTING -i " p[2] " -s " p[1] " -m mark ! --mark " tmark " " condition " -m comment --comment " tag " -j MARK --set-mark "
+                    if (lan) local_rules=local_rules line "0x584b004c\n"
+                    else print line "0x584b0044"
+                }
+            }
+            /^===mangle===/ { proto=(mode=="Hybrid" ? "udp" : ""); next }
+            $2==chain && $NF=="RETURN" {
+                sub(/^-[AI] [^ ]+ (1 )?/,"")
+                sub(/ -m comment .*/,"")
+                if (/^-m dscp --dscp [0-9]+$/) {
+                    if ($NF!=force) emit($0 (full!="" ? " -m connmark ! --mark " full : ""))
+                    next
+                }
+                if (!/^-m set / && !/^-d /) next
+                if (proto!="" && / -p / && !index($0," -p " proto " ")) next
+                prefix=(proto!="" && !/ -p / ? "-p " proto " " : "")
+                lan=($2=="10.0.0.0/8" || $2=="172.16.0.0/12" || $2=="192.168.0.0/16" || $2=="169.254.0.0/16")
+                emit(prefix $0 (lan ? "" : guard),lan)
+            }
+            $2=="PREROUTING" && $NF=="RETURN" && / -m multiport / {
+                sub(/^-A PREROUTING /,"")
+                sub(/ -m comment .*/,"")
+                emit($0 guard)
+            }
+            END {
+                # Only the complement of the complete donor list is Direct.
+                if (ports!="") {
+                    count=split(ports,port,","); chunks=""; used=0
+                    for(i=1;i<=count;i++) {
+                        cost=(index(port[i],":") ? 2 : 1)
+                        if (used+cost>15) used=0
+                        chunks=chunks (used ? "," : " -m multiport ! --dports ") port[i]
+                        used+=cost
+                    }
+                    if (proxy!="") chunks=chunks " -m dscp ! --dscp " proxy
+                    emit("-p tcp" chunks guard)
+                    emit("-p udp" chunks guard)
+                }
+                printf "%s", local_rules
+            }') || return 1
+        [ -n "$direct" ] || return 1
+        # Run before port-exclusion RETURNs. A matching packet still goes
+        # through normal REDIRECT/TPROXY and the firmware firewall.
+        # A restore-mark must not overwrite this packet's Direct decision.
+        # Neither token may be copied into conntrack by a save-mark rule.
+        _xkeen_v4_mangle_rules=$(printf '%s' "$_xkeen_v4_mangle_rules" |
+            sed 's/ -j CONNMARK / -m mark ! --mark 0x584b0044\/0xfffffff7 -j CONNMARK /') || return 1
+        _xkeen_v4_mangle_rules="$direct
+$_xkeen_v4_mangle_rules
+"
     }
 
     _xkeen_apply() {
@@ -3887,6 +3960,11 @@ USER_POLICIES_EOF
         dns_redir "$family"
     done
 
+    if ! _renew_classify; then
+        log_router "err" "Cannot generate strict_killswitch Direct rules"
+        _xkeen_release_nf_lock
+        exit 1
+    fi
     # Атомарно применяем все аккумулированные правила одним
     # iptables-restore --noflush per (family, table).
     if ! _xkeen_apply; then
@@ -4668,19 +4746,30 @@ _renew_rules() {
 
 _renew_sync() {
     local state="$xkeen_rundir/renew.clients" old="" wanted="" rules src dev entry
+    local prior="" rt="" direct="$xkeen_rundir/renew.direct" records="" lan
+    renew_clients=""
+    [ ! -f "$direct" ] || prior=$(cat "$direct") || return 1
     if [ -f "$state" ]; then old=$(cat "$state") || return 1; fi
     if [ "$1" = start ] && [ -f "$xkeen_config" ]; then
         wanted=$(_renew_clients) || return 1
     fi
-    [ -n "$wanted$old" ] || return 0
+    [ -n "$wanted$old$prior" ] || return 0
     rules=$(_renew_rules) || return 1
     if [ -n "$wanted" ]; then
+        rt=main
+        if [ -n "${policy_mark:-}" ]; then
+            rt=$(printf '%s\n' "$rules" | awk -v mark="$policy_mark" '
+                $2=="from" && $3=="all" && $4=="fwmark" && $5==mark && $6=="lookup" && $7~/^[0-9]+$/ {print $7; exit}')
+            [ -n "$rt" ] || return 1
+        fi
         # Reject competing routes ahead of the barrier. A newly generated
         # fwmark rule gets a lower numeric preference from the kernel.
         printf '%s\n' "$rules" | awk -v mark="$table_mark" -v tbl="$table_id" '
             $0=="0: from all lookup local" { local_ok=1; next }
             $1+0>1149 { next }
             $0==$1" from all fwmark "mark" lookup "tbl && !blocked { next }
+            $1=="1147:" && $4=="fwmark" && $5=="0x584b004c" && $6=="iif" && $8=="lookup" { next }
+            $1=="1148:" && $4=="fwmark" && $5=="0x584b0044" && $6=="iif" && $8=="lookup" { next }
             $1=="1149:" && $4=="iif" && $6=="blackhole" { blocked=1; next }
             { bad=1 }
             END { exit (!local_ok || bad) }' || return 1
@@ -4701,10 +4790,54 @@ _renew_sync() {
 $wanted
 EOF
     fi
+    # A missing Direct lookup falls through to the source blackhole.
+    while read -r src dev entry; do
+        [ -n "$src" ] || continue
+        if [ "$entry" = "$rt" ] && printf '%s\n' "$wanted" | grep -Fxq "$src $dev"; then
+            continue
+        fi
+        printf '%s\n' "$rules" | grep -Fxq "1148: from $src fwmark 0x584b0044 iif $dev lookup $entry" || continue
+        ip -4 rule del pref 1148 from "$src" iif "$dev" fwmark 0x584b0044 lookup "$entry" || return 1
+    done <<EOF
+$prior
+EOF
+    while read -r src dev; do
+        [ -n "$src" ] || continue
+        entry="1148: from $src fwmark 0x584b0044 iif $dev lookup $rt"
+        if printf '%s\n' "$rules" | grep -Fxq "$entry"; then
+            printf '%s\n' "$prior" | grep -Fxq "$src $dev $rt" || return 1
+        else
+            ip -4 rule add pref 1148 from "$src" iif "$dev" fwmark 0x584b0044 lookup "$rt" || return 1
+            if ! printf '%s %s %s\n' "$src" "$dev" "$rt" >> "$direct"; then
+                ip -4 rule del pref 1148 from "$src" iif "$dev" fwmark 0x584b0044 lookup "$rt"
+                return 1
+            fi
+        fi
+        records="$records$src $dev $rt
+"
+        lan="1147: from $src fwmark 0x584b004c iif $dev lookup main suppress_prefixlength 0"
+        if printf '%s\n' "$rules" | grep -Fxq "$lan"; then
+            printf '%s\n' "$old" | grep -Fxq "$src $dev" || return 1
+        else
+            ip -4 rule add pref 1147 from "$src" iif "$dev" fwmark 0x584b004c lookup main suppress_prefixlength 0 || return 1
+        fi
+    done <<EOF
+$wanted
+EOF
+    if [ -n "$records" ]; then
+        printf '%s' "$records" > "$direct.new" && mv -f "$direct.new" "$direct" || return 1
+    else
+        rm -f "$direct" || return 1
+    fi
+    renew_clients="$wanted"
     # Install first. Never remove the old guard on a failed addition.
     while read -r src dev; do
         [ -n "$src" ] || continue
         printf '%s\n' "$wanted" | grep -Fxq "$src $dev" && continue
+        lan="1147: from $src fwmark 0x584b004c iif $dev lookup main suppress_prefixlength 0"
+        if printf '%s\n' "$rules" | grep -Fxq "$lan"; then
+            ip -4 rule del pref 1147 from "$src" iif "$dev" fwmark 0x584b004c lookup main suppress_prefixlength 0 || return 1
+        fi
         printf '%s\n' "$rules" | grep -Fxq "1149: from $src iif $dev blackhole" || continue
         ip -4 rule del pref 1149 from "$src" iif "$dev" blackhole || return 1
     done <<EOF
@@ -4745,10 +4878,6 @@ proxy_start() {
         get_ipver_support
         info_health_binary
         validate_xkeen_json
-        if ! _renew_sync start; then
-            log_error_terminal "Не удалось настроить strict_killswitch: проверьте интерфейс, адреса и приоритеты ip rule"
-            return 1
-        fi
         report_policy_name_warnings
         check_policy_name_conflict
         check_xray_backups
@@ -4773,6 +4902,10 @@ proxy_start() {
             esac
         else
             log_router "warn" "RCI не вернул mark xkeen; без policy-mark будет применён явный режим проксирования всех"
+        fi
+        if ! _renew_sync start; then
+            log_error_terminal "Не удалось настроить strict_killswitch: проверьте интерфейс, адреса и приоритеты ip rule"
+            return 1
         fi
         policy_mark_full=$(get_policy_mark "$name_policy_full")
         user_policies=$(resolve_user_policies)

@@ -7,23 +7,37 @@ xkeen_rundir=$work
 xkeen_config=$work/config
 table_id=111
 table_mark=0x111
+policy_mark=0xffffaaa
 eval "$(sed -n '/^_renew_clients() {/,/^proxy_start() {/p' "$root/scripts/_xkeen/02_install/07_install_register/04_register_init.sh" | sed '$d')"
 _xkeen_cached_json() { cat "$xkeen_config"; }
 ip() {
     case "$*" in
         'link show dev br0') return 0 ;;
         '-4 rule show') cat "$work/rules" ;;
+        '-4 rule add pref 1147 from 192.168.1.253 iif br0 fwmark 0x584b004c lookup main suppress_prefixlength 0')
+            echo '1147: from 192.168.1.253 fwmark 0x584b004c iif br0 lookup main suppress_prefixlength 0' >> "$work/rules" ;;
+        '-4 rule del pref 1147 from 192.168.1.253 iif br0 fwmark 0x584b004c lookup main suppress_prefixlength 0')
+            grep -Fv '1147: from 192.168.1.253 fwmark 0x584b004c iif br0 lookup main suppress_prefixlength 0' "$work/rules" > "$work/out" && mv "$work/out" "$work/rules" ;;
+        '-4 rule add pref 1148 from 192.168.1.253 iif br0 fwmark 0x584b0044 lookup 4096')
+            echo '1148: from 192.168.1.253 fwmark 0x584b0044 iif br0 lookup 4096' >> "$work/rules" ;;
+        '-4 rule del pref 1148 from 192.168.1.253 iif br0 fwmark 0x584b0044 lookup 4096')
+            grep -Fv '1148: from 192.168.1.253 fwmark 0x584b0044 iif br0 lookup 4096' "$work/rules" > "$work/out" && mv "$work/out" "$work/rules" ;;
         '-4 rule add pref 1149 from 192.168.1.253 iif br0 blackhole')
             echo '1149: from 192.168.1.253 iif br0 blackhole' >> "$work/rules" ;;
         '-4 rule del pref 1149 from 192.168.1.253 iif br0 blackhole')
-            grep -v '192.168.1.253' "$work/rules" > "$work/out" && mv "$work/out" "$work/rules" ;;
+            grep -Fv '1149: from 192.168.1.253 iif br0 blackhole' "$work/rules" > "$work/out" && mv "$work/out" "$work/rules" ;;
         *) echo "unexpected: $*" >&2; return 1 ;;
     esac
 }
-printf '%s\n' '0: from all lookup local' '1149: from all fwmark 0x111 lookup 111' '1150: from all lookup main' > "$work/rules"
+printf '%s\n' \
+    '0: from all lookup local' \
+    '1146: from all fwmark 0x111 lookup 111' \
+    '1150: from all fwmark 0xffffaaa lookup 4096' \
+    '32766: from all lookup main' > "$work/rules"
 echo '{}' > "$xkeen_config"
 _renew_sync start
 [ ! -e "$work/renew.clients" ]
+[ ! -e "$work/renew.direct" ]
 config() {
     printf '{"xkeen":{"strict_killswitch":{"enabled":true,"interface":"br0","protected_clients":["%s"]}}}\n' "$1" > "$xkeen_config"
 }
@@ -34,12 +48,42 @@ done
 config 192.168.1.253
 _renew_sync start
 _renew_sync start
+[ "$(grep -c '0x584b004c' "$work/rules")" = 1 ]
+[ "$(grep -c '0x584b0044' "$work/rules")" = 1 ]
 [ "$(grep -c blackhole "$work/rules")" = 1 ]
 echo '200: from all lookup 200' >> "$work/rules"
 if _renew_sync start; then exit 1; fi
 [ "$(grep -c blackhole "$work/rules")" = 1 ]
 _renew_sync stop
 [ ! -f "$work/renew.clients" ]
+[ ! -f "$work/renew.direct" ]
+! grep -q '0x584b004c' "$work/rules" || exit 1
+! grep -q '0x584b0044' "$work/rules" || exit 1
 ! grep -q blackhole "$work/rules" || exit 1
 grep -q '200: from all lookup 200' "$work/rules"
-echo "OK: opt-in, validation, repeated start, conflict, scoped stop"
+
+# Verify _renew_classify preserves Direct, IPSet, GeoIP override, DSCP 61/62, LAN, and CONNMARK guard
+eval "$(sed -n '/^    _renew_classify() {/,/^    }$/p' "$root/scripts/_xkeen/02_install/07_install_register/04_register_init.sh")"
+renew_clients='192.168.1.253 br0'
+name_chain='xkeen'
+comment_tag='xkeen_rule'
+dscp_force_proxy='61'
+dscp_proxy=''
+policy_mark_full='0xffffbbb'
+mode_proxy='Hybrid'
+port_donor='80,443'
+_xkeen_v4_nat_rules='-A xkeen -d 192.168.0.0/16 -m comment --comment xkeen_rule -j RETURN
+-A xkeen -m set --match-set user_exclude dst -m comment --comment xkeen_rule -j RETURN
+-A xkeen -m set --match-set geo_exclude dst -m set ! --match-set geo_override dst -m comment --comment xkeen_rule -j RETURN
+-A xkeen -m dscp --dscp 62 -m comment --comment xkeen_rule -j RETURN
+-A xkeen -m dscp --dscp 61 -m comment --comment xkeen_rule -j RETURN'
+_xkeen_v4_mangle_rules='-A xkeen -m set --match-set user_exclude dst -m comment --comment xkeen_rule -j RETURN
+-A xkeen -p udp -m mark ! --mark 0x0 -m comment --comment xkeen_rule -j CONNMARK --save-mark'
+_renew_classify
+printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-d 192.168.0.0/16 -m comment --comment xkeen_rule -j MARK --set-mark 0x584b004c'
+printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-m set --match-set user_exclude dst -m dscp ! --dscp 61 -m connmark ! --mark 0xffffbbb -m comment --comment xkeen_rule -j MARK --set-mark 0x584b0044'
+printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-m set --match-set geo_exclude dst -m set ! --match-set geo_override dst -m dscp ! --dscp 61 -m connmark ! --mark 0xffffbbb -m comment --comment xkeen_rule -j MARK --set-mark 0x584b0044'
+printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-m dscp --dscp 62 -m connmark ! --mark 0xffffbbb -m comment --comment xkeen_rule -j MARK --set-mark 0x584b0044'
+! printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-m dscp --dscp 61 ' || exit 1
+printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-m mark ! --mark 0x584b0044/0xfffffff7 -j CONNMARK'
+echo "OK: opt-in, validation, repeated start, conflict, scoped stop, direct/ipset/dscp/lan classify"
