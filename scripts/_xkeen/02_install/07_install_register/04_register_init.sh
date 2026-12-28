@@ -4608,7 +4608,7 @@ emergency_clear() {
 
 # Применение перехвата после подтверждения ядра и снятие Kill-switch.
 # Общая для штатного пути (сразу после старта) и для hold-пути restart
-# (из watchdog после подтверждения, что ядро живо).
+# (после подтверждения, что ядро живо).
 # Хук под ks.hold выходит no-op'ом, поэтому маркер снимается перед прямым
 # запуском. Jump kill-switch delete-list не трогает: хук снимает его сам и только
 # после успеха всех таблиц.
@@ -4861,80 +4861,56 @@ proxy_start() {
                     fi
                     : > "$xkeen_rundir/ready"
                     _hook_failed=0
-                    _hold_pending=0
                     if [ "$keep_killswitch" != "on" ]; then
                         # Штатный путь: перехват применяется сразу. При ошибке
                         # запуск доводится до конца, чтобы работал watchdog.
                         _activate_proxy_rules || _hook_failed=1
-                    else
-                        # HOLD-путь (restart): перехват здесь НЕ применяем.
-                        # Под ks.hold хук вышел бы no-op'ом, а снятие маркера до
-                        # подтверждения ядра открыло бы окно, в котором хук
-                        # сносит killswitch-jump при уже мёртвом ядре — именно
-                        # так клиент может уйти напрямую в WAN.
-                        # DROP по policy-mark держится непрерывно до решения watchdog'а.
-                        _hold_pending=1
-                    fi
-                    (
-                        # Даём ядру прокси время полностью инициализироваться
-                        # Это защищает от ситуаций, когда xray/mihomo
-                        # успевает создать PID, но затем аварийно завершается,
-                        # например, из-за битой конфигурации
-                        sleep 3
+                        (
+                            # Даём ядру прокси время полностью инициализироваться
+                            # Это защищает от ситуаций, когда xray/mihomo
+                            # успевает создать PID, но затем аварийно завершается,
+                            # например, из-за битой конфигурации
+                            sleep 3
 
-                        # Пустой PID (pidof не успел) не должен глушить проверку:
-                        # решает итоговое !proxy_status.
-                        if { [ -z "$_crash_pid" ] || ! kill -0 "$_crash_pid" 2>/dev/null; } \
-                           && ! proxy_status; then
+                            # Пустой PID (pidof не успел) не должен глушить проверку:
+                            # решает итоговое !proxy_status.
+                            if { [ -z "$_crash_pid" ] || ! kill -0 "$_crash_pid" 2>/dev/null; } \
+                               && ! proxy_status; then
+                                echo
+                                echo -e "  Ядро ${yellow}$core_title${reset} ${red}аварийно завершилось${reset}"
+                                echo -e "  ${green}Выполняется очистка${reset} правил прозрачного проксирования"
+                                log_router "err" "Ядро $core_title аварийно завершилось после запуска"
+                                emergency_clear
+                                if [ "$killswitch" = "on" ]; then
+                                    if [ -f "$xkeen_rundir/ks.hold" ]; then
+                                        echo -e "  ${red}Kill-switch активен${reset}: трафик политик XKeen заблокирован до явного ${yellow}stop${reset}/${yellow}start${reset}"
+                                    else
+                                        echo -e "  ${yellow}Kill-switch${reset} не удалось установить: трафик политик XKeen ${red}не заблокирован${reset}"
+                                    fi
+                                fi
+                                printf '\n~ # '
+                            fi
+                        ) &
+                    else
+                        # HOLD-путь (restart): сначала подтверждаем, что ядро живо,
+                        # и только потом применяем перехват и снимаем Kill-switch.
+                        # Синхронно и под уже захваченным mutex: результат попадает
+                        # в код возврата, а другая операция не может вклиниться.
+                        sleep 3
+                        if ! proxy_status; then
                             echo
                             echo -e "  Ядро ${yellow}$core_title${reset} ${red}аварийно завершилось${reset}"
                             echo -e "  ${green}Выполняется очистка${reset} правил прозрачного проксирования"
                             log_router "err" "Ядро $core_title аварийно завершилось после запуска"
-                            # keep_killswitch в hold-пути унаследован "on":
-                            # clean_firewall сохранит цепочку и ks.hold — перерыва в DROP нет.
+                            # keep_killswitch="on": цепочка и ks.hold сохраняются
                             emergency_clear
-                            if [ "$killswitch" = "on" ]; then
-                                if [ -f "$xkeen_rundir/ks.hold" ]; then
-                                    echo -e "  ${red}Kill-switch активен${reset}: трафик политик XKeen заблокирован до явного ${yellow}stop${reset}/${yellow}start${reset}"
-                                else
-                                    echo -e "  ${yellow}Kill-switch${reset} не удалось установить: трафик политик XKeen ${red}не заблокирован${reset}"
-                                fi
+                            if [ "$_ps_mutex_rc" -eq 0 ]; then
+                                _release_proxy_mutex
+                                trap - INT TERM HUP EXIT
                             fi
-                            printf '\n~ # '
-                        elif [ "$_hold_pending" = "1" ]; then
-                            # Ядро подтверждено: тот же порядок, что и в штатном пути
-                            # (хук, ipset, снятие цепочки kill-switch).
-                            # Под mutex: параллельный stop/restart не должен
-                            # получить снятый ks.hold посреди своей работы.
-                            _acquire_proxy_mutex
-                            _wd_rc=$?
-                            _wd_wait=0
-                            while [ "$_wd_rc" -eq 1 ] && [ "$_wd_wait" -lt 5 ]; do
-                                sleep 1
-                                _acquire_proxy_mutex
-                                _wd_rc=$?
-                                _wd_wait=$((_wd_wait + 1))
-                            done
-                            if [ "$_wd_rc" -eq 1 ]; then
-                                log_router "warn" "Правила не применены: идёт другая операция XKeen"
-                            else
-                                # Чужое (новое) ядро активирует его собственный watchdog.
-                                if proxy_status && { [ -z "$_crash_pid" ] || kill -0 "$_crash_pid" 2>/dev/null; }; then
-                                    _activate_proxy_rules || log_router "err" "XKeen запущен с неполными правилами"
-                                else
-                                    log_router "warn" "Правила не применены: процесс ядра сменился, Kill-switch не снят"
-                                fi
-                                [ "$_wd_rc" -eq 0 ] && _release_proxy_mutex
-                            fi
-                            printf '\n~ # '
+                            return 1
                         fi
-                    ) &
-                    if [ "$_hold_pending" = "1" ]; then
-                        # Сброс для хвоста restart: держать keep_killswitch="on"
-                        # до fork'а watchdog'а нужно только для того, чтобы
-                        # subshell унаследовал его (emergency_clear сохранит
-                        # hold). Итог безопасности решает watchdog.
-                        keep_killswitch="off"
+                        _activate_proxy_rules || _hook_failed=1
                     fi
                     if [ -n "$api_policy_json" ]; then
                         if echo "$api_policy_json" | jq --arg policy "$name_policy" -e 'any(.[]; (.description // "" | ascii_downcase) == ($policy | ascii_downcase))' > /dev/null; then
@@ -5125,7 +5101,11 @@ case "$1" in
         ;;
     restart)
         _rs_fail=0
-        if [ "$killswitch" = "on" ] && [ -f "$file_netfilter_hook" ]; then
+        if [ "$killswitch" = "on" ] && [ -f "$xkeen_rundir/ks.hold" ]; then
+            # Блокировка уже стоит (например, после аварийной очистки, когда
+            # хук обнулён): сохраняем её до применения перехвата.
+            keep_killswitch="on"
+        elif [ "$killswitch" = "on" ] && [ -f "$file_netfilter_hook" ]; then
             _rs_mode=$(awk '/^mode_proxy=/{ v = $0; sub(/^mode_proxy=/, "", v); gsub(/['\''"]/, "", v); print v; exit }' "$file_netfilter_hook" 2>/dev/null)
             if [ -n "$_rs_mode" ] && [ "$_rs_mode" != "Other" ]; then
                 get_ipver_support
