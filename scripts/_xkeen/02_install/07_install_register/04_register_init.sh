@@ -4219,8 +4219,7 @@ monitor_fd() {
                         log_router "warn" "Ядро $core_title открыло $current из $limit файловых дескрипторов, инициирован перезапуск"
                         rm -f "$file_pid_fd"
                         fd_out=true
-                        proxy_stop
-                        proxy_start "on"
+                        proxy_stop && proxy_start "on"
                         exit 0
                     fi
                     ;;
@@ -4580,7 +4579,12 @@ disable_killswitch() {
     return "$_dk_failed"
 }
 
-# Очистка при аварийной остановке прокси-клиента
+# Аварийная очистка при сбое ядра. Порядок важен: СНАЧАЛА ставим и проверяем
+# DROP (hold), потом снимаем TPROXY-правила с сохранением цепочки kill-switch.
+# Прежний порядок clean_firewall -> enable_killswitch открывал окно ~1 с без защиты
+# (новые потоки уходили напрямую в WAN и дальше жили в FASTNAT).
+# keep_killswitch на время очистки принудительно "on", после - прежнее значение:
+# restart-хвост по нему решает, печатать ли «Kill-switch остаётся включённым».
 emergency_clear() {
     _acquire_proxy_mutex
     _ec_mutex_rc=$?
@@ -4591,11 +4595,60 @@ emergency_clear() {
     rm -f "$xkeen_rundir/ready"
     _release_coldstart_guard
     cleanup_fd_monitor
-    clean_firewall
-    enable_killswitch
+    _ec_prev_keep="$keep_killswitch"
+    _ec_hold=0
+    if [ "$killswitch" = "on" ]; then
+        # clean_firewall обнуляет хук, из которого берутся метки, - читаем до него.
+        [ -n "$policy_mark$policy_mark_full$user_policies" ] || _ks_load_marks_from_hook
+        enable_killswitch hold && _ec_hold=1
+    fi
+    if [ "$_ec_hold" -eq 1 ]; then
+        keep_killswitch="on"
+        clean_firewall
+        keep_killswitch="$_ec_prev_keep"
+    else
+        # hold не встал (или Kill-switch выключен): прежнее поведение -
+        # очистка, затем повторная попытка установить блокировку.
+        clean_firewall
+        enable_killswitch
+    fi
     if [ "$_ec_mutex_rc" -eq 0 ]; then
         _release_proxy_mutex
     fi
+}
+
+# Применение перехвата после подтверждения ядра и снятие Kill-switch.
+# Общая для штатного пути (сразу после старта) и для hold-пути restart
+# (из watchdog после подтверждения, что ядро живо).
+# Хук под ks.hold выходит no-op'ом, поэтому маркер снимается перед прямым
+# запуском. Jump kill-switch delete-list не трогает: хук снимает его сам и только
+# после успеха всех таблиц.
+# rc 0 - перехват применён (в т.ч. если снятие Kill-switch подтвердить не удалось,
+# об этом выводится предупреждение); rc 1 - правила применены не полностью:
+# ready сохраняется, чтобы NDM повторил применение, Kill-switch не снимается.
+_activate_proxy_rules() {
+    rm -f "$xkeen_rundir/ks.hold"
+    _activate_rc=0
+    if [ "$mode_proxy" != "Other" ] && ! sh "$file_netfilter_hook"; then
+        _activate_rc=1
+        log_warning_terminal "Не удалось применить netfilter-хук"
+    fi
+    # Последовательно: параллельный ipset restore больших RU-списков
+    # сразу после fork mihomo даёт пик RAM / OOM на слабых роутерах.
+    [ "$iptables_supported" = "true" ] && [ -f "$ru_exclude_ipv4" ] && load_ipset geo_exclude "$ru_exclude_ipv4" inet
+    [ "$ip6tables_supported" = "true" ] && [ -f "$ru_exclude_ipv6" ] && load_ipset geo_exclude6 "$ru_exclude_ipv6" inet6
+    load_user_ipset
+    if [ "$_activate_rc" -ne 0 ]; then
+        echo -e "  ${yellow}XKeen${reset} запущен, но правила применены ${red}не полностью${reset}; повтор произойдёт по следующему событию netfilter" >&2
+        return 1
+    fi
+    keep_killswitch="off"
+    if disable_killswitch; then
+        echo -e "  ${yellow}XKeen${reset} ${green}запущен${reset} в режиме ${light_blue}${mode_proxy}${reset} на ядре ${yellow}$core_title${reset}"
+    else
+        echo -e "  ${yellow}XKeen${reset} запущен, но не удалось подтвердить отключение Kill-switch; часть трафика может оставаться заблокированной" >&2
+    fi
+    return 0
 }
 
 # Запуск прокси-клиента
@@ -4722,7 +4775,7 @@ proxy_start() {
             echo -e "  ${yellow}XKeen${reset} уже ${green}запущен${reset}"
             if [ "$mode_proxy" != "Other" ] && ! configure_firewall; then
                 rm -f "$xkeen_rundir/ready"
-                log_error_terminal "Не удалось записать netfilter-хук"
+                log_warning_terminal "Не удалось записать netfilter-хук"
                 _release_coldstart_guard
                 if [ "$_ps_mutex_rc" -eq 0 ]; then
                     _release_proxy_mutex
@@ -4734,7 +4787,7 @@ proxy_start() {
             rm -f "$xkeen_rundir/ks.hold"
             # ready не удаляется: следующее событие NDM повторит применение
             if [ "$mode_proxy" != "Other" ] && ! sh "$file_netfilter_hook"; then
-                log_error_terminal "Не удалось применить netfilter-хук"
+                log_warning_terminal "Не удалось применить netfilter-хук"
                 _release_coldstart_guard
                 if [ "$_ps_mutex_rc" -eq 0 ]; then
                     _release_proxy_mutex
@@ -4809,7 +4862,7 @@ proxy_start() {
                     _crash_pid=$(pidof "$name_client" 2>/dev/null | awk '{print $1}')
                     if [ "$mode_proxy" != "Other" ] && ! configure_firewall; then
                         rm -f "$xkeen_rundir/ready"
-                        log_error_terminal "Не удалось записать netfilter-хук"
+                        log_warning_terminal "Не удалось записать netfilter-хук"
                         _release_coldstart_guard
                         if [ "$_ps_mutex_rc" -eq 0 ]; then
                             _release_proxy_mutex
@@ -4818,29 +4871,20 @@ proxy_start() {
                         return 1
                     fi
                     : > "$xkeen_rundir/ready"
-                    # Хук под ks.hold выходит no-op'ом: снимаем маркер перед
-                    # прямым запуском. Jump ещё стоит, поэтому окно до
-                    # restore внутри хука остаётся заблокированным; сам
-                    # jump хук снесёт своим delete-list по тегу.
-                    rm -f "$xkeen_rundir/ks.hold"
-                    # При ошибке запуск доводится до конца (ipset, watchdog), а
-                    # ready сохраняется, чтобы NDM повторил применение правил.
                     _hook_failed=0
-                    if [ "$mode_proxy" != "Other" ] && ! sh "$file_netfilter_hook"; then
-                        _hook_failed=1
-                        log_warning_terminal "Не удалось применить netfilter-хук"
-                    fi
-                    # Последовательно: параллельный ipset restore больших RU-списков
-                    # сразу после fork mihomo даёт пик RAM / OOM на слабых роутерах.
-                    [ "$iptables_supported" = "true" ] && [ -f "$ru_exclude_ipv4" ] && load_ipset geo_exclude "$ru_exclude_ipv4" inet
-                    [ "$ip6tables_supported" = "true" ] && [ -f "$ru_exclude_ipv6" ] && load_ipset geo_exclude6 "$ru_exclude_ipv6" inet6
-                    load_user_ipset
-                    if [ "$_hook_failed" -eq 1 ]; then
-                        echo -e "  ${yellow}XKeen${reset} запущен, но правила применены ${red}не полностью${reset}; повтор произойдёт по следующему событию netfilter" >&2
-                    elif keep_killswitch="off"; disable_killswitch; then
-                        echo -e "  ${yellow}XKeen${reset} ${green}запущен${reset} в режиме ${light_blue}${mode_proxy}${reset} на ядре ${yellow}$core_title${reset}"
+                    _hold_pending=0
+                    if [ "$keep_killswitch" != "on" ]; then
+                        # Штатный путь: перехват применяется сразу. При ошибке
+                        # запуск доводится до конца, чтобы работал watchdog.
+                        _activate_proxy_rules || _hook_failed=1
                     else
-                        echo -e "  ${yellow}XKeen${reset} запущен, но не удалось подтвердить отключение Kill-switch; часть трафика может оставаться заблокированной" >&2
+                        # HOLD-путь (restart): перехват здесь НЕ применяем.
+                        # Под ks.hold хук вышел бы no-op'ом, а снятие маркера до
+                        # подтверждения ядра открыло бы окно, в котором хук
+                        # сносит killswitch-jump при уже мёртвом ядре — именно
+                        # так клиент может уйти напрямую в WAN.
+                        # DROP по policy-mark держится непрерывно до решения watchdog'а.
+                        _hold_pending=1
                     fi
                     (
                         # Даём ядру прокси время полностью инициализироваться
@@ -4857,6 +4901,8 @@ proxy_start() {
                             echo -e "  Ядро ${yellow}$core_title${reset} ${red}аварийно завершилось${reset}"
                             echo -e "  ${green}Выполняется очистка${reset} правил прозрачного проксирования"
                             log_router "err" "Ядро $core_title аварийно завершилось после запуска"
+                            # keep_killswitch в hold-пути унаследован "on":
+                            # clean_firewall сохранит цепочку и ks.hold — перерыва в DROP нет.
                             emergency_clear
                             if [ "$killswitch" = "on" ]; then
                                 if [ -f "$xkeen_rundir/ks.hold" ]; then
@@ -4866,8 +4912,41 @@ proxy_start() {
                                 fi
                             fi
                             printf '\n~ # '
+                        elif [ "$_hold_pending" = "1" ]; then
+                            # Ядро подтверждено: тот же порядок, что и в штатном пути
+                            # (хук, ipset, снятие цепочки kill-switch).
+                            # Под mutex: параллельный stop/restart не должен
+                            # получить снятый ks.hold посреди своей работы.
+                            _acquire_proxy_mutex
+                            _wd_rc=$?
+                            _wd_wait=0
+                            while [ "$_wd_rc" -eq 1 ] && [ "$_wd_wait" -lt 5 ]; do
+                                sleep 1
+                                _acquire_proxy_mutex
+                                _wd_rc=$?
+                                _wd_wait=$((_wd_wait + 1))
+                            done
+                            if [ "$_wd_rc" -eq 1 ]; then
+                                log_router "warn" "Правила не применены: идёт другая операция XKeen"
+                            else
+                                # Чужое (новое) ядро активирует его собственный watchdog.
+                                if proxy_status && { [ -z "$_crash_pid" ] || kill -0 "$_crash_pid" 2>/dev/null; }; then
+                                    _activate_proxy_rules || log_router "err" "XKeen запущен с неполными правилами"
+                                else
+                                    log_router "warn" "Правила не применены: процесс ядра сменился, Kill-switch не снят"
+                                fi
+                                [ "$_wd_rc" -eq 0 ] && _release_proxy_mutex
+                            fi
+                            printf '\n~ # '
                         fi
                     ) &
+                    if [ "$_hold_pending" = "1" ]; then
+                        # Сброс для хвоста restart: держать keep_killswitch="on"
+                        # до fork'а watchdog'а нужно только для того, чтобы
+                        # subshell унаследовал его (emergency_clear сохранит
+                        # hold). Итог безопасности решает watchdog.
+                        keep_killswitch="off"
+                    fi
                     if [ -n "$api_policy_json" ]; then
                         if echo "$api_policy_json" | jq --arg policy "$name_policy" -e 'any(.[]; (.description // "" | ascii_downcase) == ($policy | ascii_downcase))' > /dev/null; then
                             if [ -e "$xkeen_rundir/noinet" ]; then
@@ -4899,10 +4978,14 @@ proxy_start() {
                 attempt=$((attempt + 1))
             done
             echo -e "  ${red}Не удалось запустить${reset} ${yellow}XKeen${reset}"
-            clean_firewall
-            enable_killswitch
-            log_error_terminal "Не удалось запустить ${yellow}XKeen${reset}"
-            _release_coldstart_guard
+            # Порядок fail-closed: DROP — до снятия перехвата (см. emergency_clear).
+            emergency_clear
+            log_warning_terminal "Не удалось запустить ${yellow}XKeen${reset}"
+            if [ "$_ps_mutex_rc" -eq 0 ]; then
+                _release_proxy_mutex
+                trap - INT TERM HUP EXIT
+            fi
+            return 1
         fi
     else
         keep_killswitch="off"
@@ -4974,7 +5057,7 @@ proxy_stop() {
     if ! proxy_status; then
         echo -e "  ${yellow}XKeen${reset} ${red}не запущен${reset}"
         if ! clean_firewall; then
-            log_error_terminal "Не удалось очистить правила firewall; состояние остановки не изменено"
+            log_warning_terminal "Не удалось очистить правила firewall; состояние остановки не изменено"
             if [ "$_pstop_mutex_rc" -eq 0 ]; then
                 _release_proxy_mutex
                 trap - INT TERM HUP EXIT
@@ -4989,7 +5072,7 @@ proxy_stop() {
         _stop_cleanup_done=0
         while [ "$attempt" -le "$start_attempts" ]; do
             if ! clean_firewall; then
-                log_error_terminal "Не удалось очистить правила firewall; работающий прокси оставлен без изменений"
+                log_warning_terminal "Не удалось очистить правила firewall; работающий прокси оставлен без изменений"
                 if [ "$_pstop_mutex_rc" -eq 0 ]; then
                     _release_proxy_mutex
                     trap - INT TERM HUP EXIT
@@ -5072,9 +5155,14 @@ case "$1" in
             fi
         fi
         if [ "$_rs_fail" -eq 0 ]; then
-            proxy_stop
-            proxy_start "$2"
-            _cmd_rc=$?
+            # Старт только после успешной остановки: иначе ядро и правила
+            # остались прежними, и restart сообщил бы о ложном успехе.
+            if proxy_stop; then
+                proxy_start "$2"
+                _cmd_rc=$?
+            else
+                _cmd_rc=1
+            fi
         fi
         if [ "$keep_killswitch" = "on" ]; then
             log_router "warn" "Перезапуск не завершён: Kill-switch остаётся включённым до успешного start или явного stop"
@@ -5095,6 +5183,7 @@ case "$1" in
         # наследуются через nohup sh -c, поэтому пробу зовём отсюда.
         wait_for_ready
         proxy_start ""
+        _cmd_rc=$?
         ;;
     *)
         echo -e "  Команды: ${green}start on${reset} | ${red}stop${reset} | ${yellow}restart on${reset} | status"
