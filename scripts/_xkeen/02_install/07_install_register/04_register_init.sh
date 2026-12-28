@@ -1105,107 +1105,55 @@ validate_client_routing_mark() {
             if [ "$mihomo_json_rc" -ne 0 ]; then
                 validation_errors=$(append_multiline "$validation_errors" "$(basename "$mihomo_config"): $mihomo_json")
             else
-                if ! printf '%s' "$mihomo_json" | jq -e . >/dev/null 2>&1; then
-                    validation_errors=$(append_multiline "$validation_errors" "$(basename "$mihomo_config"): yq не вернул валидный JSON")
-                else
-                root_kind=$(printf '%s' "$mihomo_json" | jq -r 'type' 2>&1)
-                root_kind_rc=$?
-
-                if [ "$root_kind_rc" -ne 0 ]; then
-                    validation_errors=$(append_multiline "$validation_errors" "$(basename "$mihomo_config"): $root_kind")
-                elif [ "$root_kind" != "object" ]; then
-                    validation_errors=$(append_multiline "$validation_errors" "$(basename "$mihomo_config"): корень config.yaml должен быть map/object")
-                else
-                    global_mark_valid=$(printf '%s' "$mihomo_json" | jq -r --arg allowed "$allowed_marks" '
-                        .["routing-mark"] as $mark
-                        | if $mark != null and (($allowed | split(" ") | index($mark | tostring)) != null) then
-                            "true"
-                        else
-                            "false"
-                        end
-                    ' 2>&1)
-                    global_mark_valid_rc=$?
-                    [ "$global_mark_valid_rc" -ne 0 ] && validation_errors=$(append_multiline "$validation_errors" "$(basename "$mihomo_config"): $global_mark_valid")
-
-                    provider_mark_valid=$(printf '%s' "$mihomo_json" | jq -r --arg allowed "$allowed_marks" '
-                        def values_or_items:
-                            if type == "object" or type == "array" then
-                                .[]?
-                            else
-                                empty
-                            end;
-
-                        [
-                            (.["proxy-providers"] // empty)
-                            | values_or_items
-                            | select(type == "object")
-                            | (.override? | if type == "object" then . else {} end)
-                            | .["routing-mark"]? as $mark
-                            | select($mark != null)
-                            | (($allowed | split(" ") | index($mark | tostring)) != null)
-                        ] | any
-                    ' 2>&1)
-                    provider_mark_valid_rc=$?
-                    [ "$provider_mark_valid_rc" -ne 0 ] && validation_errors=$(append_multiline "$validation_errors" "$(basename "$mihomo_config"): $provider_mark_valid")
-
-                    proxies_state=$(printf '%s' "$mihomo_json" | jq -r '
-                        if .proxies == null then
-                            "missing"
-                        elif (.proxies | type) == "array" then
-                            "array"
-                        else
-                            "invalid"
-                        end
-                    ' 2>&1)
-                    proxies_state_rc=$?
-
-                    if [ "$proxies_state_rc" -ne 0 ]; then
-                        validation_errors=$(append_multiline "$validation_errors" "$(basename "$mihomo_config"): $proxies_state")
+                if ! _vm_out=$(printf '%s' "$mihomo_json" | jq -r --arg allowed "$allowed_marks" '
+                    def values_or_items:
+                        if type == "object" or type == "array" then .[]? else empty end;
+                    def flatten_nested_arrays:
+                        if type == "array" then .[] | flatten_nested_arrays else . end;
+                    if type != "object" then
+                        "NOT_OBJECT"
                     else
-                        case "$proxies_state" in
-                            missing)
-                                if [ "$global_mark_valid" != "true" ] && [ "$provider_mark_valid" != "true" ]; then
-                                    validation_errors=$(append_multiline "$validation_errors" "$(basename "$mihomo_config"): не найдены proxies и нет глобального/provider routing-mark для проверки")
-                                fi
-                                ;;
-                            invalid)
-                                validation_errors=$(append_multiline "$validation_errors" "$(basename "$mihomo_config"): поле .proxies должно быть массивом")
-                                ;;
-                            array)
-                                has_items="true"
-                                current_bad=$(printf '%s' "$mihomo_json" | jq -r --arg allowed "$allowed_marks" --arg global_valid "$global_mark_valid" '
-                                    def flatten_nested_arrays:
-                                        if type == "array" then
-                                            .[] | flatten_nested_arrays
-                                        else
-                                            .
-                                        end;
-
-                                    (.proxies // [])
-                                    | .[]?
-                                    | flatten_nested_arrays
-                                    | select(type == "object")
-                                    | (.["routing-mark"]? // null) as $mark
-                                    | select(
-                                        if $mark == null or $mark == "" then
-                                            $global_valid != "true"
-                                        else
-                                            (($allowed | split(" ") | index($mark | tostring)) == null)
-                                        end
-                                    )
-                                    | [(.name // .type // "<unnamed>"), (if $mark == null or $mark == "" then "" else ($mark | tostring) end)] | @tsv
-                                ' 2>&1)
-                                current_bad_rc=$?
-
-                                if [ "$current_bad_rc" -ne 0 ]; then
-                                    validation_errors=$(append_multiline "$validation_errors" "$(basename "$mihomo_config"): $current_bad")
-                                elif [ -n "$current_bad" ]; then
-                                    bad_items=$(append_multiline "$bad_items" "$current_bad")
-                                fi
-                                ;;
-                        esac
-                    fi
-                fi
+                        ($allowed | split(" ")) as $allow_list |
+                        ((.["routing-mark"]? // null) as $gm | if $gm != null and (($allow_list | index($gm | tostring)) != null) then true else false end) as $gvalid |
+                        ([(.["proxy-providers"] // empty) | values_or_items | select(type == "object") | (.override? | if type == "object" then . else {} end) | .["routing-mark"]? as $pm | select($pm != null) | (($allow_list | index($pm | tostring)) != null)] | any) as $pvalid |
+                        if .proxies == null then
+                            "MISSING\t\($gvalid)\t\($pvalid)"
+                        elif (.proxies | type) != "array" then
+                            "INVALID\t\($gvalid)\t\($pvalid)"
+                        else
+                            "ARRAY\t\($gvalid)\t\($pvalid)",
+                            ((.proxies // []) | .[]? | flatten_nested_arrays | select(type == "object") | (.["routing-mark"]? // null) as $m |
+                             select(if $m == null or $m == "" then ($gvalid | not) else (($allow_list | index($m | tostring)) == null) end) |
+                             "BAD\t\(.name // .type // "<unnamed>")\t\(if $m == null or $m == "" then "" else ($m | tostring) end)")
+                        end
+                    end
+                ' 2>&1); then
+                    validation_errors=$(append_multiline "$validation_errors" "$(basename "$mihomo_config"): $_vm_out")
+                else
+                    _vm_hdr=$(printf '%s\n' "$_vm_out" | sed -n '1p')
+                    case "$_vm_hdr" in
+                        NOT_OBJECT)
+                            validation_errors=$(append_multiline "$validation_errors" "$(basename "$mihomo_config"): корень config.yaml должен быть map/object")
+                            ;;
+                        MISSING*)
+                            IFS='	' read -r _vm_st global_mark_valid provider_mark_valid <<EOF
+$_vm_hdr
+EOF
+                            if [ "$global_mark_valid" != "true" ] && [ "$provider_mark_valid" != "true" ]; then
+                                validation_errors=$(append_multiline "$validation_errors" "$(basename "$mihomo_config"): не найдены proxies и нет глобального/provider routing-mark для проверки")
+                            fi
+                            ;;
+                        INVALID*)
+                            validation_errors=$(append_multiline "$validation_errors" "$(basename "$mihomo_config"): поле .proxies должно быть массивом")
+                            ;;
+                        ARRAY*)
+                            has_items="true"
+                            current_bad=$(printf '%s\n' "$_vm_out" | sed -n 's/^BAD	//p')
+                            if [ -n "$current_bad" ]; then
+                                bad_items=$(append_multiline "$bad_items" "$current_bad")
+                            fi
+                            ;;
+                    esac
                 fi
             fi
         else
@@ -1996,6 +1944,11 @@ resolve_dscp_force_proxy() {
         dscp_force_found_mode=""
         dscp_force_found_network=""
         dscp_force_found_proxy=""
+
+        # Быстрый пропуск, если в config.yaml нет ключа listeners:.
+        if [ -f "$mihomo_config" ] && ! awk '{line=$0; sub(/#.*/,"",line); if (line ~ /(^|[[:space:],{])listeners[[:space:]]*:/) {found=1; exit}} END{exit !found}' "$mihomo_config" 2>/dev/null; then
+            return 1
+        fi
 
         for listener_name in $listener_names; do
             if ! port_lookup=$(get_mihomo_listener_field_by_name "$listener_name" "port"); then
@@ -4231,6 +4184,14 @@ $_cf_sets
             _cf_sets=""
         fi
         for set in geo_override geo_override6 geo_exclude geo_exclude6 user_exclude user_exclude6 wan_exclude wan_exclude6 "$name_ipset_deny_mac"; do
+            if [ "${_cf_keep_geo:-0}" = "1" ]; then
+                case "$set" in
+                    geo_exclude|geo_exclude6) continue ;;
+                esac
+            fi
+            if [ "${_cf_keep_geo:-0}" != "1" ]; then
+                rm -f "$xkeen_rundir/geo_exclude.stamp" "$xkeen_rundir/geo_exclude6.stamp"
+            fi
             if [ "$_cf_list_ok" -eq 1 ]; then
                 case "$_cf_sets" in
                     *"
@@ -4731,10 +4692,32 @@ _activate_proxy_rules() {
         _activate_rc=1
         log_warning_terminal "Не удалось применить netfilter-хук"
     fi
-    # proxy.sh уже наполняет geo_exclude/geo_exclude6 если они пустые;
-    # проверяем наличие хотя бы одной записи (выход на первой строке add).
-    [ "$iptables_supported" = "true" ] && [ -f "$ru_exclude_ipv4" ] && { ipset save geo_exclude 2>/dev/null | awk '/^add /{ok=1; exit} END{exit !ok}' || load_ipset geo_exclude "$ru_exclude_ipv4" inet; }
-    [ "$ip6tables_supported" = "true" ] && [ -f "$ru_exclude_ipv6" ] && { ipset save geo_exclude6 2>/dev/null | awk '/^add /{ok=1; exit} END{exit !ok}' || load_ipset geo_exclude6 "$ru_exclude_ipv6" inet6; }
+    # Загружаем geo_exclude/geo_exclude6 только если набор пуст, изменился файл
+    # или изменился Size in memory (ловит ручной ipset flush за ~10 мс).
+    if [ "$iptables_supported" = "true" ] && [ -f "$ru_exclude_ipv4" ]; then
+        _ge4_stamp=$(stat -t "$ru_exclude_ipv4" 2>/dev/null || :)
+        _ge4_mem=$(ipset list geo_exclude -t 2>/dev/null | awk -F': ' '/^Size in memory:/{print $2; exit}')
+        _ge4_cache="$xkeen_rundir/geo_exclude.stamp"
+        if [ -n "$_ge4_stamp" ] && [ -n "$_ge4_mem" ] && [ "$(cat "$_ge4_cache" 2>/dev/null)" = "${_ge4_stamp}|${_ge4_mem}" ]; then
+            :
+        elif [ -z "$_ge4_mem" ] || [ "$(cut -d'|' -f1 "$_ge4_cache" 2>/dev/null)" != "$_ge4_stamp" ] || ! ipset save geo_exclude 2>/dev/null | awk '/^add /{ok=1; exit} END{exit !ok}'; then
+            load_ipset geo_exclude "$ru_exclude_ipv4" inet
+            _ge4_mem=$(ipset list geo_exclude -t 2>/dev/null | awk -F': ' '/^Size in memory:/{print $2; exit}')
+            [ -n "$_ge4_stamp" ] && [ -n "$_ge4_mem" ] && printf '%s|%s\n' "$_ge4_stamp" "$_ge4_mem" > "$_ge4_cache" 2>/dev/null || :
+        fi
+    fi
+    if [ "$ip6tables_supported" = "true" ] && [ -f "$ru_exclude_ipv6" ]; then
+        _ge6_stamp=$(stat -t "$ru_exclude_ipv6" 2>/dev/null || :)
+        _ge6_mem=$(ipset list geo_exclude6 -t 2>/dev/null | awk -F': ' '/^Size in memory:/{print $2; exit}')
+        _ge6_cache="$xkeen_rundir/geo_exclude6.stamp"
+        if [ -n "$_ge6_stamp" ] && [ -n "$_ge6_mem" ] && [ "$(cat "$_ge6_cache" 2>/dev/null)" = "${_ge6_stamp}|${_ge6_mem}" ]; then
+            :
+        elif [ -z "$_ge6_mem" ] || [ "$(cut -d'|' -f1 "$_ge6_cache" 2>/dev/null)" != "$_ge6_stamp" ] || ! ipset save geo_exclude6 2>/dev/null | awk '/^add /{ok=1; exit} END{exit !ok}'; then
+            load_ipset geo_exclude6 "$ru_exclude_ipv6" inet6
+            _ge6_mem=$(ipset list geo_exclude6 -t 2>/dev/null | awk -F': ' '/^Size in memory:/{print $2; exit}')
+            [ -n "$_ge6_stamp" ] && [ -n "$_ge6_mem" ] && printf '%s|%s\n' "$_ge6_stamp" "$_ge6_mem" > "$_ge6_cache" 2>/dev/null || :
+        fi
+    fi
     load_user_ipset
     if [ "$_activate_rc" -ne 0 ]; then
         echo -e "  ${yellow}XKeen${reset} запущен, но правила применены ${red}не полностью${reset}; повтор произойдёт по следующему событию netfilter" >&2
@@ -5134,7 +5117,7 @@ proxy_stop() {
     fi
     if ! proxy_status; then
         echo -e "  ${yellow}XKeen${reset} ${red}не запущен${reset}"
-        if ! clean_firewall; then
+        if ! _cf_keep_geo=1 clean_firewall; then
             log_warning_terminal "Не удалось очистить правила firewall; состояние остановки не изменено"
             if [ "$_pstop_mutex_rc" -eq 0 ]; then
                 _release_proxy_mutex
@@ -5149,7 +5132,7 @@ proxy_stop() {
         attempt=1
         _stop_cleanup_done=0
         while [ "$attempt" -le "$start_attempts" ]; do
-            if ! clean_firewall; then
+            if ! _cf_keep_geo=1 clean_firewall; then
                 log_warning_terminal "Не удалось очистить правила firewall; работающий прокси оставлен без изменений"
                 if [ "$_pstop_mutex_rc" -eq 0 ]; then
                     _release_proxy_mutex
