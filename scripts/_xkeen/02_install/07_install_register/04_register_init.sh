@@ -720,10 +720,18 @@ api_cache_init() {
         api_static_json=$(curl_api "${url_server}/${url_redirect_port}" 2>/dev/null)
         return 0
     }
-    [ -n "$api_policy_json" ] || { curl_api "${url_server}/${url_policy}" 2>/dev/null > "$_ac_dir/p" & }
+    _ac_pids=""
+    if [ -z "$api_policy_json" ]; then
+        curl_api "${url_server}/${url_policy}" 2>/dev/null > "$_ac_dir/p" &
+        _ac_pids="$!"
+    fi
     curl_api "${url_server}/${url_keenetic_port}" 2>/dev/null > "$_ac_dir/k" &
+    _ac_pids="$_ac_pids $!"
     curl_api "${url_server}/${url_redirect_port}" 2>/dev/null > "$_ac_dir/s" &
-    wait
+    _ac_pids="$_ac_pids $!"
+    for _ac_p in $_ac_pids; do
+        wait "$_ac_p" 2>/dev/null || :
+    done
     [ -n "$api_policy_json" ] || api_policy_json=$(cat "$_ac_dir/p" 2>/dev/null)
     api_port_json=$(cat "$_ac_dir/k" 2>/dev/null)
     api_static_json=$(cat "$_ac_dir/s" 2>/dev/null)
@@ -1213,8 +1221,8 @@ load_user_ipset() {
         [ "$iptables_supported" = "true" ] && load_user_ipset_family user_exclude inet '([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?' "$file_ip_exclude"
         [ "$ip6tables_supported" = "true" ] && load_user_ipset_family user_exclude6 inet6 '([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}(/[0-9]{1,3})?' "$file_ip_exclude"
     elif [ -f "$file_ip_exclude" ]; then
-        [ "$iptables_supported" = "true" ] && ipset create user_exclude hash:net family inet -exist
-        [ "$ip6tables_supported" = "true" ] && ipset create user_exclude6 hash:net family inet6 -exist
+        [ "$iptables_supported" = "true" ] && ipset create user_exclude hash:net family inet -exist && ipset flush user_exclude 2>/dev/null
+        [ "$ip6tables_supported" = "true" ] && ipset create user_exclude6 hash:net family inet6 -exist && ipset flush user_exclude6 2>/dev/null
     fi
 
     # Обработка списка исключений из geo_exclude
@@ -1222,9 +1230,9 @@ load_user_ipset() {
         [ "$iptables_supported" = "true" ] && load_user_ipset_family geo_override inet '([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?' "$ru_override"
         [ "$ip6tables_supported" = "true" ] && load_user_ipset_family geo_override6 inet6 '([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}(/[0-9]{1,3})?' "$ru_override"
     else
-        # Если файла исключений нет или он пуст, создаем пустые сеты, чтобы iptables не ругался на их отсутствие
-        [ "$iptables_supported" = "true" ] && ipset create geo_override hash:net family inet -exist
-        [ "$ip6tables_supported" = "true" ] && ipset create geo_override6 hash:net family inet6 -exist
+        # Если файла исключений нет или он пуст, гарантируем пустые сеты
+        [ "$iptables_supported" = "true" ] && ipset create geo_override hash:net family inet -exist && ipset flush geo_override 2>/dev/null
+        [ "$ip6tables_supported" = "true" ] && ipset create geo_override6 hash:net family inet6 -exist && ipset flush geo_override6 2>/dev/null
     fi
 }
 
@@ -4665,6 +4673,9 @@ _activate_proxy_rules() {
     if [ "$mode_proxy" != "Other" ] && ! _apply_startup_hook; then
         _activate_rc=1
         log_warning_terminal "Не удалось применить netfilter-хук"
+    elif [ -n "${_deny_pid:-}" ]; then
+        wait "$_deny_pid" 2>/dev/null || :
+        _deny_pid=""
     fi
     if [ "$iptables_supported" = "true" ] && [ -f "$ru_exclude_ipv4" ]; then
         _load_geo_cached geo_exclude "$ru_exclude_ipv4" inet || _activate_rc=1
@@ -4705,7 +4716,7 @@ proxy_start() {
         fi
     fi
     if [ "$_ps_mutex_rc" -eq 0 ]; then
-        trap '_release_proxy_mutex; trap - INT TERM HUP EXIT' INT TERM HUP EXIT
+        trap '[ -n "${_deny_pid:-}" ] && wait "$_deny_pid" 2>/dev/null || :; _deny_pid=""; _release_proxy_mutex; trap - INT TERM HUP EXIT' INT TERM HUP EXIT
     fi
     start_manual="$1"
     if [ "$start_manual" = "on" ] || [ "$start_auto" = "on" ]; then
