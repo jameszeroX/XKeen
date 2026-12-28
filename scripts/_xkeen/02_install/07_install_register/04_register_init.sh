@@ -2975,17 +2975,24 @@ if proxy_status; then
     # This runs only on a cache miss. Never save the Direct token in ctmark.
     _renew_classify() {
         [ -n "$renew_clients" ] || return 0
-        local direct
+        local direct wan_dev lan_nets
+        wan_dev=$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')
+        lan_nets=$(ip -4 route show proto kernel scope link 2>/dev/null | awk -v w="$wan_dev" '
+            $1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/ && ($3 != w) { print $1 }')
         direct=$(printf '%s\n%s\n%s\n' "$_xkeen_v4_nat_rules" "===mangle===" "$_xkeen_v4_mangle_rules" |
             awk -v clients="$renew_clients" -v chain="$name_chain" -v tag="$comment_tag" \
                 -v force="$dscp_force_proxy" -v full="$policy_mark_full" -v mode="$mode_proxy" -v tmark="$table_mark" \
-                -v ports="$port_donor" -v proxy="$dscp_proxy" '
+                -v ports="$port_donor" -v proxy="$dscp_proxy" -v pmark="$policy_mark" \
+                -v upol="${user_policies:-}" -v lannets="$lan_nets" '
             BEGIN {
                 n=split(clients, client, "\n")
                 if (force=="") force=61
                 guard=" -m dscp ! --dscp " force
                 if (full!="") guard=guard " -m connmark ! --mark " full
+                pguard=(pmark!="" ? " -m mark --mark " pmark : "")
                 proto=(mode=="Hybrid" ? "tcp" : "")
+                ln=split(lannets, larr, "\n")
+                for(i=1;i<=ln;i++) if (larr[i]!="") is_lan[larr[i]]=1
             }
             function emit(condition, lan,   i,p,line) {
                 if (condition=="" || seen[condition]++) return
@@ -2996,38 +3003,57 @@ if proxy_status; then
                     else print line "0x584b0044"
                 }
             }
+            function emit_port_complement(plist, mguard,   count,port,chunks,used,i,cost) {
+                if (plist=="") return
+                count=split(plist,port,","); chunks=""; used=0
+                for(i=1;i<=count;i++) {
+                    cost=(index(port[i],":") ? 2 : 1)
+                    if (used+cost>15) used=0
+                    chunks=chunks (used ? "," : " -m multiport ! --dports ") port[i]
+                    used+=cost
+                }
+                if (proxy!="") chunks=chunks " -m dscp ! --dscp " proxy
+                emit("-p tcp" mguard chunks guard)
+                emit("-p udp" mguard chunks guard)
+            }
             /^===mangle===/ { proto=(mode=="Hybrid" ? "udp" : ""); next }
             $2==chain && $NF=="RETURN" {
                 sub(/^-[AI] [^ ]+ (1 )?/,"")
                 sub(/ -m comment .*/,"")
                 if (/^-m dscp --dscp [0-9]+$/) {
-                    if ($NF!=force) emit($0 (full!="" ? " -m connmark ! --mark " full : ""))
+                    if ($NF!=force) emit(pguard " " $0 (full!="" ? " -m connmark ! --mark " full : ""))
                     next
                 }
                 if (!/^-m set / && !/^-d /) next
                 if (proto!="" && / -p / && !index($0," -p " proto " ")) next
                 prefix=(proto!="" && !/ -p / ? "-p " proto " " : "")
                 lan=($2=="10.0.0.0/8" || $2=="172.16.0.0/12" || $2=="192.168.0.0/16" || $2=="169.254.0.0/16")
-                emit(prefix $0 (lan ? "" : guard),lan)
+                if (lan) {
+                    if (ln > 0) next
+                    emit(prefix $0, 1)
+                } else {
+                    emit(prefix pguard " " $0 guard, 0)
+                }
             }
             $2=="PREROUTING" && $NF=="RETURN" && / -m multiport / {
                 sub(/^-A PREROUTING /,"")
                 sub(/ -m comment .*/,"")
-                emit($0 guard)
+                emit(pguard " " $0 guard)
             }
             END {
-                # Only the complement of the complete donor list is Direct.
-                if (ports!="") {
-                    count=split(ports,port,","); chunks=""; used=0
-                    for(i=1;i<=count;i++) {
-                        cost=(index(port[i],":") ? 2 : 1)
-                        if (used+cost>15) used=0
-                        chunks=chunks (used ? "," : " -m multiport ! --dports ") port[i]
-                        used+=cost
+                # Only directly connected non-WAN kernel subnets get Local token.
+                for (net in is_lan) emit("-d " net, 1)
+                # Complement of global donor list for main policy.
+                emit_port_complement(ports, pguard)
+                # Complement of per-policy include ports for additional policies.
+                if (upol!="") {
+                    un=split(upol, uarr, "\n")
+                    for(i=1;i<=un;i++) {
+                        split(uarr[i], f, "|")
+                        if (f[2]!="" && f[3]=="include" && f[4]!="") {
+                            emit_port_complement(f[4], " -m mark --mark 0x" f[2])
+                        }
                     }
-                    if (proxy!="") chunks=chunks " -m dscp ! --dscp " proxy
-                    emit("-p tcp" chunks guard)
-                    emit("-p udp" chunks guard)
                 }
                 printf "%s", local_rules
             }') || return 1
