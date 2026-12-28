@@ -3273,7 +3273,7 @@ if proxy_status; then
 
         # Определяем таблицу маршрутизации
         if [ -n "$policy_mark" ]; then
-            policy_table=$(ip rule show | awk -v policy="$policy_mark" '$0 ~ policy && /lookup/ && !/blackhole/ {print $(NF); exit}')
+            policy_table=$(ip -"$ip_version" rule show | awk -v policy="$policy_mark" '$0 ~ policy && /lookup/ && !/blackhole/ {print $(NF); exit}')
         fi
         source_table="${policy_table:-main}"
 
@@ -3592,6 +3592,7 @@ USER_POLICIES_EOF
             user_marks=$(echo "$user_policies" | awk -F'|' '{if ($2 != "") print "0x"$2}')
             all_marks="$all_marks $user_marks"
         fi
+        all_marks=$(printf '%s\n' $all_marks | awk 'NF && !seen[$0]++' | tr '\n' ' ')
 
         for mark in $all_marks; do
             mark=$(echo "$mark" | tr -d ' \r\n')
