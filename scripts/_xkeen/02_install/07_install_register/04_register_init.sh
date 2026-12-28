@@ -4621,7 +4621,7 @@ disable_killswitch() {
             log_router "err" "Не удалось проверить jump Kill-switch в $_dk_family"
             continue
         }
-        if printf '%s\n' "$_dk_rules" | grep -Eq "^$_dk_chain[[:space:]]"; then
+        if printf '%s\n' "$_dk_rules" | grep -Eq "^${_dk_chain}[[:space:]]"; then
             _dk_failed=1
             log_router "err" "Не удалось удалить jump Kill-switch в $_dk_family"
             continue
