@@ -662,6 +662,9 @@ curl_api() {
 
 detect_architecture() {
     arm_cpu="false"
+    case "$(uname -m 2>/dev/null)" in
+        aarch64*) arm_cpu="true"; return ;;
+    esac
     command -v opkg >/dev/null 2>&1 || return
     case "$(opkg print-architecture | awk '!/all/ {print $2; exit}')" in
         aarch64*) arm_cpu="true" ;;
@@ -777,9 +780,21 @@ esac
 log_clean() { [ "$name_client" = "xray" ] && : > "$log_access" && : > "$log_error"; }
 
 api_cache_init() {
-    api_policy_json=$(curl_api "${url_server}/${url_policy}" 2>/dev/null)
-    api_port_json=$(curl_api "${url_server}/${url_keenetic_port}" 2>/dev/null)
-    api_static_json=$(curl_api "${url_server}/${url_redirect_port}" 2>/dev/null)
+    _ac_dir="$xkeen_rundir/.ac.$$"
+    mkdir -p "$_ac_dir" 2>/dev/null || {
+        [ -n "$api_policy_json" ] || api_policy_json=$(curl_api "${url_server}/${url_policy}" 2>/dev/null)
+        api_port_json=$(curl_api "${url_server}/${url_keenetic_port}" 2>/dev/null)
+        api_static_json=$(curl_api "${url_server}/${url_redirect_port}" 2>/dev/null)
+        return 0
+    }
+    [ -n "$api_policy_json" ] || { curl_api "${url_server}/${url_policy}" 2>/dev/null > "$_ac_dir/p" & }
+    curl_api "${url_server}/${url_keenetic_port}" 2>/dev/null > "$_ac_dir/k" &
+    curl_api "${url_server}/${url_redirect_port}" 2>/dev/null > "$_ac_dir/s" &
+    wait
+    [ -n "$api_policy_json" ] || api_policy_json=$(cat "$_ac_dir/p" 2>/dev/null)
+    api_port_json=$(cat "$_ac_dir/k" 2>/dev/null)
+    api_static_json=$(cat "$_ac_dir/s" 2>/dev/null)
+    rm -rf "$_ac_dir" 2>/dev/null
 }
 
 json_get_ports() { [ -n "$api_port_json" ] && printf '%s' "$api_port_json" | jq -r '(.port // 443)' 2>/dev/null; }
@@ -878,27 +893,24 @@ format_routing_mark_items() {
 validate_xkeen_json() {
     [ ! -f "$xkeen_config" ] && return 0
 
-    if ! _xkeen_cached_json | jq -e . >/dev/null 2>&1; then
+    _vj_rc=$(_xkeen_cached_json | jq -r '
+      if has("xkeen") and .xkeen != null then
+        if .xkeen.policy and (.xkeen.policy | (type != "array") or ([.[] | select(has("name") | not)] | length > 0)) then
+          "bad_struct"
+        else
+          "ok"
+        end
+      else
+        "ok"
+      end
+    ' 2>/dev/null) || {
         log_error_terminal "
   Валидация JSON: файл '${yellow}xkeen.json${reset}' содержит синтаксические ошибки
   Запуск прокси невозможен
 "
-    fi
+    }
 
-    jq_check=
-    jq_check='
-      if has("xkeen") and .xkeen != null then
-        if .xkeen.policy then
-          .xkeen.policy | type == "array" and ([.[] | select(has("name") | not)] | length == 0)
-        else
-          true
-        end
-      else
-        true
-      end
-    '
-
-    if ! _xkeen_cached_json | jq -e "$jq_check" >/dev/null 2>&1; then
+    if [ "$_vj_rc" = "bad_struct" ]; then
         log_error_terminal "
   Файл '${yellow}xkeen.json${reset}' имеет неверную структуру
   Запуск прокси невозможен
@@ -1313,17 +1325,20 @@ load_user_ipset_family() {
 
 # Функция загрузки пользовательских исключений в ipset
 load_user_ipset() {
-    if [ -f "$file_ip_exclude" ]; then
+    if [ -s "$file_ip_exclude" ]; then
         [ "$iptables_supported" = "true" ] && load_user_ipset_family user_exclude inet '([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?' "$file_ip_exclude"
         [ "$ip6tables_supported" = "true" ] && load_user_ipset_family user_exclude6 inet6 '([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}(/[0-9]{1,3})?' "$file_ip_exclude"
+    elif [ -f "$file_ip_exclude" ]; then
+        [ "$iptables_supported" = "true" ] && ipset create user_exclude hash:net family inet -exist
+        [ "$ip6tables_supported" = "true" ] && ipset create user_exclude6 hash:net family inet6 -exist
     fi
 
     # Обработка списка исключений из geo_exclude
-    if [ -f "$ru_override" ]; then
+    if [ -s "$ru_override" ]; then
         [ "$iptables_supported" = "true" ] && load_user_ipset_family geo_override inet '([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?' "$ru_override"
         [ "$ip6tables_supported" = "true" ] && load_user_ipset_family geo_override6 inet6 '([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}(/[0-9]{1,3})?' "$ru_override"
     else
-        # Если файла исключений нет, создаем пустые сеты, чтобы iptables не ругался на их отсутствие
+        # Если файла исключений нет или он пуст, создаем пустые сеты, чтобы iptables не ругался на их отсутствие
         [ "$iptables_supported" = "true" ] && ipset create geo_override hash:net family inet -exist
         [ "$ip6tables_supported" = "true" ] && ipset create geo_override6 hash:net family inet6 -exist
     fi
@@ -1560,12 +1575,14 @@ check_tproxy_modules() {
 # Обработка модулей и портов
 get_modules() {
     _refresh_modules_cache
-    load_modules xt_comment.ko
-    load_modules xt_TPROXY.ko
-    load_modules xt_socket.ko
-    load_modules xt_multiport.ko
-    load_modules xt_dscp.ko
-    _refresh_modules_cache  # подхватить только что insmod-нутые модули
+    _gm_dirty=0
+    for _gm_mod in xt_comment.ko xt_TPROXY.ko xt_socket.ko xt_multiport.ko xt_dscp.ko; do
+        if ! is_module_loaded "${_gm_mod%.ko}"; then
+            load_modules "$_gm_mod"
+            _gm_dirty=1
+        fi
+    done
+    [ "$_gm_dirty" -eq 1 ] && _refresh_modules_cache
 
     if ! is_module_loaded xt_comment; then
         log_router "err" "Модуль xt_comment не загружен"
@@ -1852,7 +1869,7 @@ get_port_redirect() {
         port=$(get_xray_port_by_mode "redirect")
         [ -n "$port" ] && echo "$port" && return 0
     elif [ "$name_client" = "mihomo" ]; then
-        port=$(yq '.redir-port // ""' "$mihomo_config" 2>/dev/null)
+        port=$(awk '/^redir-port:[[:space:]]*[0-9]+/{gsub(/[^0-9]/,"",$2); print $2; exit}' "$mihomo_config" 2>/dev/null)
         case "$port" in ''|0|*[!0-9]*) port="" ;; esac
         if [ -z "$port" ]; then
             port=$(DSCP_FORCE_TAG="$dscp_force_proxy_tag" DSCP_FORCE_TAG_REDIRECT="${dscp_force_proxy_tag}-redirect" DSCP_FORCE_TAG_TPROXY="${dscp_force_proxy_tag}-tproxy" yq '.listeners[] | select(.type == "redir" and (.name // "") != strenv(DSCP_FORCE_TAG) and (.name // "") != strenv(DSCP_FORCE_TAG_REDIRECT) and (.name // "") != strenv(DSCP_FORCE_TAG_TPROXY)) | .port // ""' "$mihomo_config" 2>/dev/null | sed -n '/^[1-9][0-9]*$/{p;q;}')
@@ -1870,7 +1887,7 @@ get_port_tproxy() {
         port=$(get_xray_port_by_mode "tproxy")
         [ -n "$port" ] && echo "$port" && return 0
     elif [ "$name_client" = "mihomo" ]; then
-        port=$(yq '.tproxy-port // ""' "$mihomo_config" 2>/dev/null)
+        port=$(awk '/^tproxy-port:[[:space:]]*[0-9]+/{gsub(/[^0-9]/,"",$2); print $2; exit}' "$mihomo_config" 2>/dev/null)
         case "$port" in ''|0|*[!0-9]*) port="" ;; esac
         if [ -z "$port" ]; then
             port=$(DSCP_FORCE_TAG="$dscp_force_proxy_tag" DSCP_FORCE_TAG_REDIRECT="${dscp_force_proxy_tag}-redirect" DSCP_FORCE_TAG_TPROXY="${dscp_force_proxy_tag}-tproxy" yq '.listeners[] | select(.type == "tproxy" and (.name // "") != strenv(DSCP_FORCE_TAG) and (.name // "") != strenv(DSCP_FORCE_TAG_REDIRECT) and (.name // "") != strenv(DSCP_FORCE_TAG_TPROXY)) | .port // ""' "$mihomo_config" 2>/dev/null | sed -n '/^[1-9][0-9]*$/{p;q;}')
@@ -2819,6 +2836,7 @@ if proxy_status; then
     # (до 2+5 c таймаутов) в этом окне недопустим; правилам достаточно,
     # чтобы ipset существовал — членство синхронизируется после.
     _xkeen_sync_deny_mac_ipset() {
+        [ "${_XKEEN_DENY_MAC_SYNCED:-0}" = "1" ] && return 0
         command -v ipset >/dev/null 2>&1 || return 0
         ipset create "$name_ipset_deny_mac" hash:mac -exist 2>/dev/null || return 0
         _tmp="${name_ipset_deny_mac}_tmp_$$"
@@ -3756,7 +3774,7 @@ USER_POLICIES_EOF
         _rg_file="$2"
         _rg_family="$3"
         [ -s "$_rg_file" ] || return 0
-        ipset save "$_rg_set" 2>/dev/null | grep -q '^add ' && return 0
+        ipset save "$_rg_set" 2>/dev/null | awk '/^add /{ok=1; exit} END{exit !ok}' && return 0
         _rg_tmp="${_rg_set}_renew_tmp"
         ipset create "$_rg_tmp" hash:net family "$_rg_family" -exist 2>/dev/null || return 1
         ipset flush "$_rg_tmp" 2>/dev/null
@@ -4709,21 +4727,23 @@ emergency_clear() {
 _activate_proxy_rules() {
     rm -f "$xkeen_rundir/ks.hold"
     _activate_rc=0
-    if [ "$mode_proxy" != "Other" ] && ! sh "$file_netfilter_hook"; then
+    if [ "$mode_proxy" != "Other" ] && ! _XKEEN_DENY_MAC_SYNCED=1 sh "$file_netfilter_hook"; then
         _activate_rc=1
         log_warning_terminal "Не удалось применить netfilter-хук"
     fi
-    # Последовательно: параллельный ipset restore больших RU-списков
-    # сразу после fork mihomo даёт пик RAM / OOM на слабых роутерах.
-    [ "$iptables_supported" = "true" ] && [ -f "$ru_exclude_ipv4" ] && load_ipset geo_exclude "$ru_exclude_ipv4" inet
-    [ "$ip6tables_supported" = "true" ] && [ -f "$ru_exclude_ipv6" ] && load_ipset geo_exclude6 "$ru_exclude_ipv6" inet6
+    # proxy.sh уже наполняет geo_exclude/geo_exclude6 если они пустые;
+    # проверяем наличие хотя бы одной записи (выход на первой строке add).
+    [ "$iptables_supported" = "true" ] && [ -f "$ru_exclude_ipv4" ] && { ipset save geo_exclude 2>/dev/null | awk '/^add /{ok=1; exit} END{exit !ok}' || load_ipset geo_exclude "$ru_exclude_ipv4" inet; }
+    [ "$ip6tables_supported" = "true" ] && [ -f "$ru_exclude_ipv6" ] && { ipset save geo_exclude6 2>/dev/null | awk '/^add /{ok=1; exit} END{exit !ok}' || load_ipset geo_exclude6 "$ru_exclude_ipv6" inet6; }
     load_user_ipset
     if [ "$_activate_rc" -ne 0 ]; then
         echo -e "  ${yellow}XKeen${reset} запущен, но правила применены ${red}не полностью${reset}; повтор произойдёт по следующему событию netfilter" >&2
         return 1
     fi
     keep_killswitch="off"
-    if disable_killswitch; then
+    if [ "$killswitch" != "on" ] && [ ! -e "$xkeen_rundir/ks.hold" ]; then
+        echo -e "  ${yellow}XKeen${reset} ${green}запущен${reset} в режиме ${light_blue}${mode_proxy}${reset} на ядре ${yellow}$core_title${reset}"
+    elif disable_killswitch; then
         echo -e "  ${yellow}XKeen${reset} ${green}запущен${reset} в режиме ${light_blue}${mode_proxy}${reset} на ядре ${yellow}$core_title${reset}"
     else
         echo -e "  ${yellow}XKeen${reset} запущен, но не удалось подтвердить отключение Kill-switch; часть трафика может оставаться заблокированной" >&2
@@ -4796,7 +4816,10 @@ proxy_start() {
         validate_entware_proxy_mark
         validate_pbr_routing_mark
         log_clean
-        sync_deny_mac_ipset
+        if command -v ipset >/dev/null 2>&1; then
+            ipset create "$name_ipset_deny_mac" hash:mac -exist 2>/dev/null || :
+            sync_deny_mac_ipset >/dev/null 2>&1 &
+        fi
         process_user_ports
         process_mark_var custom_mark
         process_mark_var nfqws_mark
@@ -4925,22 +4948,21 @@ proxy_start() {
                         ;;
                     *) log_error_terminal "Неизвестное ядро проксирования: ${yellow}$name_client${reset}" ;;
                 esac
+                # Генерируем proxy.sh параллельно с инициализацией ядра
+                _cf_gen_rc=0
+                if [ "$mode_proxy" != "Other" ] && ! configure_firewall; then
+                    _cf_gen_rc=1
+                fi
                 _probe_attempt=0
-                while [ "$_probe_attempt" -lt 60 ]; do
+                while [ "$_probe_attempt" -lt 150 ]; do
                     proxy_status && break
                     _probe_attempt=$((_probe_attempt + 1))
-                    usleep 50000
+                    usleep 20000
                 done
                 unset _probe_attempt
                 if proxy_status; then
-                    # PID фиксируем сразу после успешной пробы, ДО configure_firewall,
-                    # netfilter-хука и load_ipset (это секунды на слабых роутерах).
-                    # Раньше PID брался уже внутри watchdog-subshell: если ядро успело
-                    # упасть (битый конфиг), pidof возвращал пусто, проверка
-                    # [ -n "$_crash_pid" ] давала ложь и emergency_clear/kill-switch
-                    # не вызывались, а в журнал писалось «успешно запущен».
                     _crash_pid=$(pidof "$name_client" 2>/dev/null | awk '{print $1}')
-                    if [ "$mode_proxy" != "Other" ] && ! configure_firewall; then
+                    if [ "$_cf_gen_rc" -ne 0 ]; then
                         rm -f "$xkeen_rundir/ready"
                         log_warning_terminal "Не удалось записать netfilter-хук"
                         _release_coldstart_guard
@@ -5063,7 +5085,7 @@ wait_for_ready() {
     val=${start_delay:-60}
     val=${val#"${val%%[!0]*}"}
     val=${val:-0}
-    _max=$(( val * 2 ))
+    _max=$(( val * 6 ))
     _attempt=0
     _probe_ko=$(find_module_path "xt_TPROXY.ko")
 
@@ -5083,7 +5105,7 @@ wait_for_ready() {
                     ;;
             esac
         fi
-        usleep 500000
+        usleep 150000
         _attempt=$((_attempt + 1))
     done
     return 0
