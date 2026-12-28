@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-28 15:57:58 MSK)
+
+Сборка из [`d266c4f`](https://github.com/jameszeroX/XKeen/commit/d266c4f0f725fde5befd98106858bcf2f8053254).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/a3a7c25f6a0c4086ce8c6d12927ed0d2c929a5f9/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`f365f9b...d266c4f`](https://github.com/jameszeroX/XKeen/compare/f365f9bfa5a4e5186781e54849fe5589eecb8892...d266c4f0f725fde5befd98106858bcf2f8053254).
+
+###### Коммиты
+
+- Apply proxy rules synchronously on hold restart #336 ([`d266c4f`](https://github.com/jameszeroX/XKeen/commit/d266c4f0f725fde5befd98106858bcf2f8053254)) — jameszeroX
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-28 12:09:03 MSK)
 
 Сборка из [`85b30cc`](https://github.com/jameszeroX/XKeen/commit/85b30cce740db9bfb5b2fa3da567f62ff7fa4d87).
