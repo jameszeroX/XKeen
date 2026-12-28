@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-28 12:09:03 MSK)
+
+Сборка из [`85b30cc`](https://github.com/jameszeroX/XKeen/commit/85b30cce740db9bfb5b2fa3da567f62ff7fa4d87).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/f365f9bfa5a4e5186781e54849fe5589eecb8892/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`6dd655c...85b30cc`](https://github.com/jameszeroX/XKeen/compare/6dd655cb03193dac6149bbc71e3e7404a80f97f7...85b30cce740db9bfb5b2fa3da567f62ff7fa4d87).
+
+###### Коммиты
+
+- Simplify load_ipset via shared helper ([`85b30cc`](https://github.com/jameszeroX/XKeen/commit/85b30cce740db9bfb5b2fa3da567f62ff7fa4d87)) — jameszeroX
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-28 09:56:42 MSK)
 
 Сборка из [`8ad399c`](https://github.com/jameszeroX/XKeen/commit/8ad399cc618ae390ddbbf0f0cbbf0636ae010769).
