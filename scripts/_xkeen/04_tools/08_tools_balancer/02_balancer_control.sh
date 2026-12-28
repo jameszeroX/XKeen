@@ -582,11 +582,13 @@ sb_apply_node() {
     return 0
 }
 
-# Запись в системный журнал роутера (веб-интерфейс Keenetic -> Журнал): при
+# Запись в выбранный журнал XKeen: при
 # запуске с аппаратной кнопки терминала нет, и это единственная обратная связь.
 sb_syslog() {
-    command -v logger >/dev/null 2>&1 || return 0
-    logger -p notice -t XKeen "$1" 2>/dev/null
+    local module="$xinfo_dir/09_info_journal.sh"
+    [ -r "$module" ] || return 0
+    . "$module"
+    _xkeen_journal "$xkeen_config" /opt/var/log/xkeen XKeen notice "$1"
 }
 
 # Циклическое переключение на следующую (next) или предыдущую (prev) ноду.
