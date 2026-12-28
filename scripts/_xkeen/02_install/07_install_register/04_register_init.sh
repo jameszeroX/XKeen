@@ -131,13 +131,71 @@ if [ "$dscp_enable" = "off" ]; then
     dscp_proxy=""
 fi
 
+# Самодостаточный журнал службы (без подгрузки внешних модулей из .xkeen).
+_xkeen_journal() {
+    local config="$1" dir="$2" tag="$3" level="$4" msg="$5" stamp="" opts="syslog notice 1024"
+    if [ -e "$config" ] || [ -L "$config" ]; then
+        [ -f "$config" ] && [ -r "$config" ] || return 0
+        stamp=$(stat -t "$config" 2>/dev/null || :)
+        if [ -n "$stamp" ] && [ "${_xk_j_key:-}" = "$config:$stamp" ] && [ -n "${_xk_j_opts:-}" ]; then
+            opts="$_xk_j_opts"
+        else
+            opts=$(awk '{s="";i=1;n=length($0);q=0;e=0;while(i<=n){c=substr($0,i,1);if(b){if(c=="*"&&substr($0,i+1,1)=="/"){b=0;i+=2}else i++;continue}if(q){s=s c;if(e)e=0;else if(c=="\\")e=1;else if(c=="\"")q=0;i++;continue}if(c=="\""){q=1;s=s c;i++;continue}if(c=="/"&&substr($0,i+1,1)=="*"){b=1;i+=2;continue}if(c=="/"&&substr($0,i+1,1)=="/")break;s=s c;i++}print s}' "$config" | jq -ser '
+                if length != 1 then error("cfg") else .[0].xkeen end |
+                if . == null or (has("logging") | not) then {} else .logging end |
+                if type != "object" then error("log") else . end |
+                (if has("mode") then .mode else "syslog" end) as $m |
+                (if has("level") then .level else "notice" end) as $l |
+                (if has("max_kb") then .max_kb else 1024 end) as $k |
+                if ($m=="file" or $m=="off" or $m=="syslog") and ($l=="notice" or $l=="warn" or $l=="err") and ($k|type=="number" and .>=1 and .<=10240 and floor==.)
+                then "\($m) \($l) \($k)" else error("log") end
+            ' 2>/dev/null) || { _xk_j_key=""; _xk_j_opts=""; return 0; }
+            _xk_j_key="${stamp:+$config:$stamp}"
+            _xk_j_opts="$opts"
+        fi
+    fi
+    # shellcheck disable=SC2086
+    set -- $opts
+    case "$2:$level" in err:err|warn:warn|warn:err|notice:*) ;; *) return 0 ;; esac
+    case "$1" in
+        syslog) logger -p "$level" -t "$tag" "$msg" || : ;;
+        file) (
+            umask 077
+            limit=$(($3 * 1024))
+            [ ! -L "$dir" ] || exit 1
+            [ -d "$dir" ] || mkdir -m 700 "$dir" || exit 1
+            ls -ldn "$dir" | awk '$1=="drwx------" && $3==0 {ok=1} END {exit !ok}' || exit 1
+            file="$dir/service.log"
+            lock="$dir/.writer"
+            [ "$dir" = /opt/var/log/xkeen ] && [ -d /tmp/.xkeen ] && [ ! -L /tmp/.xkeen ] && lock=/tmp/.xkeen/journal.writer
+            attempt=0
+            while ! mkdir "$lock" 2>/dev/null; do
+                attempt=$((attempt + 1))
+                [ "$attempt" -lt 4 ] || exit 1
+                [ "$attempt" -eq 2 ] && [ -d "$lock" ] && [ ! -L "$lock" ] && [ -n "$(find "$lock" -prune -mmin +1 2>/dev/null)" ] && rmdir "$lock" 2>/dev/null
+                usleep 50000 2>/dev/null || :
+            done
+            trap 'rmdir "$lock"' EXIT
+            trap 'exit 1' HUP INT TERM
+            for t in "$file" "$file.1"; do
+                [ ! -L "$t" ] || exit 1
+                [ ! -e "$t" ] || { [ -f "$t" ] && ls -ldn "$t" | awk '$1=="-rw-------" && $2==1 && $3==0 {ok=1} END {exit !ok}'; } || exit 1
+            done
+            LC_ALL=C; export LC_ALL
+            line="$(date '+%Y-%m-%dT%H:%M:%S%z') [$level] [$(printf '%s' "$tag" | tr '\r\n' '  ')] $(printf '%s' "$msg" | tr '\r\n' '  ')"
+            bytes=$(printf '%s\n' "$line" | wc -c)
+            [ "$bytes" -le "$limit" ] || exit 1
+            if [ -f "$file" ]; then
+                size=$(wc -c < "$file") || exit 1
+                [ "$((size + bytes))" -gt "$limit" ] && { mv -f "$file" "$file.1" || exit 1; }
+            fi
+            printf '%s\n' "$line" >> "$file"
+        ) 2>/dev/null || : ;;
+    esac
+}
+
 # Функция журналирования
 log_router() {
-    local module=/opt/sbin/.xkeen/01_info/09_info_journal.sh
-    if ! type _xkeen_journal >/dev/null 2>&1; then
-        [ -r "$module" ] || return 0
-        . "$module"
-    fi
     _xkeen_journal /opt/etc/xkeen/xkeen.json /opt/var/log/xkeen "$name_app" "$1" "$2"
 }
 
@@ -2679,6 +2737,9 @@ EOL
     inject_var killswitch "$killswitch"
     inject_var allow_noisp "$allow_noisp"
 
+    # Встраиваем _xkeen_journal в proxy.sh без зависимости от /opt/sbin/.xkeen
+    sed -n '/^_xkeen_journal() {$/,/^}$/p' "$0" >> "$file_netfilter_hook"
+
     cat >> "$file_netfilter_hook" <<'EOL'
 
 # Перезапуск скрипта
@@ -2687,11 +2748,6 @@ restart_script() {
 }
 
 log_router() {
-    local module=/opt/sbin/.xkeen/01_info/09_info_journal.sh
-    if ! type _xkeen_journal >/dev/null 2>&1; then
-        [ -r "$module" ] || return 0
-        . "$module"
-    fi
     _xkeen_journal /opt/etc/xkeen/xkeen.json /opt/var/log/xkeen "$name_app" "$1" "$2"
 }
 
