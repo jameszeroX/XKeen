@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-28 09:56:42 MSK)
+
+Сборка из [`8ad399c`](https://github.com/jameszeroX/XKeen/commit/8ad399cc618ae390ddbbf0f0cbbf0636ae010769).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/6dd655cb03193dac6149bbc71e3e7404a80f97f7/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`267a4e0...8ad399c`](https://github.com/jameszeroX/XKeen/compare/267a4e07233c3f78653ceb145060470784af4a1b...8ad399cc618ae390ddbbf0f0cbbf0636ae010769).
+
+###### Коммиты
+
+- fix(killswitch): закрытие окна утечки трафика в WAN при сбое и restart ([`8ad399c`](https://github.com/jameszeroX/XKeen/commit/8ad399cc618ae390ddbbf0f0cbbf0636ae010769)) — jameszeroX
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-27 19:07:28 MSK)
 
 Сборка из [`9748b72`](https://github.com/jameszeroX/XKeen/commit/9748b725c0071af39ce0089f3801bd7cc5ddb19f).
