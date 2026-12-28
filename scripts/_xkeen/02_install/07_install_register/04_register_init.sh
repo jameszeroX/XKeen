@@ -4842,6 +4842,82 @@ _activate_proxy_rules() {
 }
 
 # Запуск прокси-клиента
+# Optional IPv4 guard independent of NDM's netfilter generation.
+# Local delivery (including REDIRECT) and XKeen's TProxy rule must win.
+_renew_clients() {
+    _xkeen_cached_json | jq -r '
+        def digit: . >= 48 and . <= 57;
+        def ipv4: type == "string" and
+            (split(".") | length == 4 and all(.[];
+                length > 0 and length <= 3 and (explode | all(.[]; digit))
+                and (length == 1 or .[0:1] != "0") and tonumber < 256)
+                and (.[0]|tonumber) > 0 and (.[0]|tonumber) < 224 and .[0] != "127");
+        .xkeen.strict_killswitch |
+        if . == null or .enabled == false then empty
+        elif .enabled == true and (.interface | type == "string" and length > 0 and length <= 15
+            and (explode | all(.[]; digit or (. >= 65 and . <= 90) or (. >= 97 and . <= 122) or . == 95 or . == 46 or . == 45)))
+            and (.protected_clients | type == "array" and length > 0 and length <= 64 and all(.[]; ipv4))
+        then .interface as $dev | (.protected_clients | unique[]) + " " + $dev
+        else error("invalid xkeen.strict_killswitch") end'
+}
+
+_renew_rules() {
+    local rules
+    rules=$(ip -4 rule show) || return 1
+    printf '%s\n' "$rules" | awk '{$1=$1;print}'
+}
+
+_renew_sync() {
+    local state="$xkeen_rundir/renew.clients" old="" wanted="" rules src dev entry
+    if [ -f "$state" ]; then old=$(cat "$state") || return 1; fi
+    if [ "$1" = start ] && [ -f "$xkeen_config" ]; then
+        wanted=$(_renew_clients) || return 1
+    fi
+    [ -n "$wanted$old" ] || return 0
+    rules=$(_renew_rules) || return 1
+    if [ -n "$wanted" ]; then
+        # Reject competing routes ahead of the barrier. A newly generated
+        # fwmark rule gets a lower numeric preference from the kernel.
+        printf '%s\n' "$rules" | awk -v mark="$table_mark" -v tbl="$table_id" '
+            $0=="0: from all lookup local" { local_ok=1; next }
+            $1+0>1149 { next }
+            $0==$1" from all fwmark "mark" lookup "tbl && !blocked { next }
+            $1=="1149:" && $4=="iif" && $6=="blackhole" { blocked=1; next }
+            { bad=1 }
+            END { exit (!local_ok || bad) }' || return 1
+        while read -r src dev; do
+            ip link show dev "$dev" >/dev/null 2>&1 || return 1
+            entry="1149: from $src iif $dev blackhole"
+            if printf '%s\n' "$rules" | grep -Fxq "$entry"; then
+                printf '%s\n' "$old" | grep -Fxq "$src $dev" || return 1
+                continue
+            fi
+            ip -4 rule add pref 1149 from "$src" iif "$dev" blackhole || return 1
+            if ! printf '%s\n' "$old" | grep -Fxq "$src $dev" &&
+               ! printf '%s %s\n' "$src" "$dev" >> "$state"; then
+                ip -4 rule del pref 1149 from "$src" iif "$dev" blackhole
+                return 1
+            fi
+        done <<EOF
+$wanted
+EOF
+    fi
+    # Install first. Never remove the old guard on a failed addition.
+    while read -r src dev; do
+        [ -n "$src" ] || continue
+        printf '%s\n' "$wanted" | grep -Fxq "$src $dev" && continue
+        printf '%s\n' "$rules" | grep -Fxq "1149: from $src iif $dev blackhole" || continue
+        ip -4 rule del pref 1149 from "$src" iif "$dev" blackhole || return 1
+    done <<EOF
+$old
+EOF
+    if [ -n "$wanted" ]; then
+        printf '%s\n' "$wanted" > "$state.new" && mv -f "$state.new" "$state"
+    else
+        rm -f "$state"
+    fi
+}
+
 proxy_start() {
     _acquire_proxy_mutex
     _ps_mutex_rc=$?
@@ -4870,6 +4946,10 @@ proxy_start() {
         get_ipver_support
         info_health_binary
         validate_xkeen_json
+        if ! _renew_sync start; then
+            log_error_terminal "Не удалось настроить strict_killswitch: проверьте интерфейс, адреса и приоритеты ip rule"
+            return 1
+        fi
         report_policy_name_warnings
         check_policy_name_conflict
         check_xray_backups
@@ -5293,7 +5373,18 @@ case "$1" in
         proxy_start "$2"
         _cmd_rc=$?
     ;;
-    stop) proxy_stop; _cmd_rc=$? ;;
+    stop)
+        proxy_stop
+        _cmd_rc=$?
+        if [ "$_cmd_rc" -eq 0 ] && [ -f "$xkeen_rundir/renew.clients" ]; then
+            if _acquire_proxy_mutex; then
+                if proxy_status || ! _renew_sync stop; then _cmd_rc=1; fi
+                _release_proxy_mutex
+            else
+                _cmd_rc=1
+            fi
+        fi
+        ;;
     status) cmd_status; _cmd_rc=$? ;;
     dscp)
         if [ "$dscp_enable" != "off" ]; then
