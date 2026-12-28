@@ -24,7 +24,10 @@ emit err "$(awk 'BEGIN{for(i=0;i<960;i++)printf "x"}')"
 emit err rotated
 [ -s "$file.1" ] && grep -q rotated "$file" || exit 1
 [ "$(wc -c < "$file.1")" -le 1024 ]
-ls -ldn "$file" | grep -q '^-rw-------'
+case "$(ls -ldn "$file")" in
+    '-rw------- '*) ;;
+    *) exit 1 ;;
+esac
 mv "$file" "$work/saved"
 ln -s "$work/missing" "$file"
 emit err private
