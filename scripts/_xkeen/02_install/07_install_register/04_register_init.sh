@@ -598,9 +598,6 @@ curl_api() {
 
 detect_architecture() {
     arm_cpu="false"
-    case "$(uname -m 2>/dev/null)" in
-        aarch64*) arm_cpu="true"; return ;;
-    esac
     command -v opkg >/dev/null 2>&1 || return
     case "$(opkg print-architecture | awk '!/all/ {print $2; exit}')" in
         aarch64*) arm_cpu="true" ;;
@@ -829,7 +826,8 @@ format_routing_mark_items() {
 validate_xkeen_json() {
     [ ! -f "$xkeen_config" ] && return 0
 
-    _vj_rc=$(_xkeen_cached_json | jq -r '
+    _vj_rc=$(_xkeen_cached_json | jq -ser '
+      if length != 1 then error("expected one document") else .[0] end |
       if has("xkeen") and .xkeen != null then
         if .xkeen.policy and (.xkeen.policy | (type != "array") or ([.[] | select(has("name") | not)] | length > 0)) then
           "bad_struct"
@@ -1041,7 +1039,8 @@ validate_client_routing_mark() {
             if [ "$mihomo_json_rc" -ne 0 ]; then
                 validation_errors=$(append_multiline "$validation_errors" "$(basename "$mihomo_config"): $mihomo_json")
             else
-                if ! _vm_out=$(printf '%s' "$mihomo_json" | jq -r --arg allowed "$allowed_marks" '
+                if ! _vm_out=$(printf '%s' "$mihomo_json" | jq -ser --arg allowed "$allowed_marks" '
+                    if length != 1 then error("expected one document") else .[0] end |
                     def values_or_items:
                         if type == "object" or type == "array" then .[]? else empty end;
                     def flatten_nested_arrays:
@@ -1060,7 +1059,7 @@ validate_client_routing_mark() {
                             "ARRAY\t\($gvalid)\t\($pvalid)",
                             ((.proxies // []) | .[]? | flatten_nested_arrays | select(type == "object") | (.["routing-mark"]? // null) as $m |
                              select(if $m == null or $m == "" then ($gvalid | not) else (($allow_list | index($m | tostring)) == null) end) |
-                             "BAD\t\(.name // .type // "<unnamed>")\t\(if $m == null or $m == "" then "" else ($m | tostring) end)")
+                             "BAD\t" + ([.name // .type // "<unnamed>", (if $m == null or $m == "" then "" else ($m | tostring) end)] | @tsv))
                         end
                     end
                 ' 2>&1); then
@@ -1204,6 +1203,7 @@ load_user_ipset_family() {
     else
         # restore прервался: убираем недозаполненный tmp (основной набор цел)
         ipset destroy "$tmp" 2>/dev/null
+        return 1
     fi
 }
 
@@ -1684,7 +1684,7 @@ get_mihomo_config_cache() {
         return 0
     fi
     cache_tmp="${cache_file}.tmp.$$"
-    if ! yq -o=json '.' "$mihomo_config" >"$cache_tmp" 2>/dev/null || [ ! -s "$cache_tmp" ]; then
+    if ! yq -o=json 'explode(.)' "$mihomo_config" >"$cache_tmp" 2>/dev/null || [ ! -s "$cache_tmp" ]; then
         rm -f "$cache_tmp"
         return 1
     fi
@@ -1748,15 +1748,38 @@ get_mihomo_listener_network_by_name() {
 }
 
 # Получение порта для Redirect
+_mihomo_plain_key() {
+    awk -v key="$1" '
+        /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
+        /^---/ || /^\.\.\./ { unsafe=1 }
+        /^[^[:space:]]/ && !/^[A-Za-z0-9_-]+:([[:space:]]|$)/ { unsafe=1 }
+        !data && /^[[:space:]]/ { unsafe=1 }
+        { data=1 }
+        index($0,key ":")==1 {
+            if (++seen > 1) unsafe=1
+            value=substr($0,length(key)+2)
+            sub(/[[:space:]]+#.*/, "", value)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+            if (value ~ /[&*{}]/ || value ~ /^["\047]/) unsafe=1
+        }
+        END {
+            if (unsafe) exit 1
+            if (key=="listeners") { if (!seen && data) print "absent"; exit }
+            if (value ~ /^(0|[1-9][0-9]*)$/) print value
+        }
+    ' "$mihomo_config"
+}
+
 get_port_redirect() {
     if [ "$name_client" = "xray" ]; then
         port=$(get_xray_port_by_mode "redirect")
         [ -n "$port" ] && echo "$port" && return 0
     elif [ "$name_client" = "mihomo" ]; then
-        port=$(awk '/^redir-port:[[:space:]]*[0-9]+/{gsub(/[^0-9]/,"",$2); print $2; exit}' "$mihomo_config" 2>/dev/null)
+        port=$(_mihomo_plain_key redir-port 2>/dev/null) || port=""
+        [ -n "$port" ] || port=$(yq 'explode(.) | .redir-port // ""' "$mihomo_config" 2>/dev/null)
         case "$port" in ''|0|*[!0-9]*) port="" ;; esac
         if [ -z "$port" ]; then
-            port=$(DSCP_FORCE_TAG="$dscp_force_proxy_tag" DSCP_FORCE_TAG_REDIRECT="${dscp_force_proxy_tag}-redirect" DSCP_FORCE_TAG_TPROXY="${dscp_force_proxy_tag}-tproxy" yq '.listeners[] | select(.type == "redir" and (.name // "") != strenv(DSCP_FORCE_TAG) and (.name // "") != strenv(DSCP_FORCE_TAG_REDIRECT) and (.name // "") != strenv(DSCP_FORCE_TAG_TPROXY)) | .port // ""' "$mihomo_config" 2>/dev/null | sed -n '/^[1-9][0-9]*$/{p;q;}')
+            port=$(DSCP_FORCE_TAG="$dscp_force_proxy_tag" DSCP_FORCE_TAG_REDIRECT="${dscp_force_proxy_tag}-redirect" DSCP_FORCE_TAG_TPROXY="${dscp_force_proxy_tag}-tproxy" yq 'explode(.) | .listeners[] | select(.type == "redir" and (.name // "") != strenv(DSCP_FORCE_TAG) and (.name // "") != strenv(DSCP_FORCE_TAG_REDIRECT) and (.name // "") != strenv(DSCP_FORCE_TAG_TPROXY)) | .port // ""' "$mihomo_config" 2>/dev/null | sed -n '/^[1-9][0-9]*$/{p;q;}')
         fi
         case "$port" in ''|0|*[!0-9]*) port="" ;; esac
         [ -n "$port" ] && echo "$port" && return 0
@@ -1771,10 +1794,11 @@ get_port_tproxy() {
         port=$(get_xray_port_by_mode "tproxy")
         [ -n "$port" ] && echo "$port" && return 0
     elif [ "$name_client" = "mihomo" ]; then
-        port=$(awk '/^tproxy-port:[[:space:]]*[0-9]+/{gsub(/[^0-9]/,"",$2); print $2; exit}' "$mihomo_config" 2>/dev/null)
+        port=$(_mihomo_plain_key tproxy-port 2>/dev/null) || port=""
+        [ -n "$port" ] || port=$(yq 'explode(.) | .tproxy-port // ""' "$mihomo_config" 2>/dev/null)
         case "$port" in ''|0|*[!0-9]*) port="" ;; esac
         if [ -z "$port" ]; then
-            port=$(DSCP_FORCE_TAG="$dscp_force_proxy_tag" DSCP_FORCE_TAG_REDIRECT="${dscp_force_proxy_tag}-redirect" DSCP_FORCE_TAG_TPROXY="${dscp_force_proxy_tag}-tproxy" yq '.listeners[] | select(.type == "tproxy" and (.name // "") != strenv(DSCP_FORCE_TAG) and (.name // "") != strenv(DSCP_FORCE_TAG_REDIRECT) and (.name // "") != strenv(DSCP_FORCE_TAG_TPROXY)) | .port // ""' "$mihomo_config" 2>/dev/null | sed -n '/^[1-9][0-9]*$/{p;q;}')
+            port=$(DSCP_FORCE_TAG="$dscp_force_proxy_tag" DSCP_FORCE_TAG_REDIRECT="${dscp_force_proxy_tag}-redirect" DSCP_FORCE_TAG_TPROXY="${dscp_force_proxy_tag}-tproxy" yq 'explode(.) | .listeners[] | select(.type == "tproxy" and (.name // "") != strenv(DSCP_FORCE_TAG) and (.name // "") != strenv(DSCP_FORCE_TAG_REDIRECT) and (.name // "") != strenv(DSCP_FORCE_TAG_TPROXY)) | .port // ""' "$mihomo_config" 2>/dev/null | sed -n '/^[1-9][0-9]*$/{p;q;}')
         fi
         case "$port" in ''|0|*[!0-9]*) port="" ;; esac
         [ -n "$port" ] && echo "$port" && return 0
@@ -1882,7 +1906,7 @@ resolve_dscp_force_proxy() {
         dscp_force_found_proxy=""
 
         # Быстрый пропуск, если в config.yaml нет ключа listeners:.
-        if [ -f "$mihomo_config" ] && ! awk '{line=$0; sub(/#.*/,"",line); if (line ~ /(^|[[:space:],{])listeners[[:space:]]*:/) {found=1; exit}} END{exit !found}' "$mihomo_config" 2>/dev/null; then
+        if [ "$(_mihomo_plain_key listeners 2>/dev/null)" = "absent" ]; then
             return 1
         fi
 
@@ -2348,18 +2372,18 @@ hex_mark_to_decimal() {
 # на каждой netfilter.d/schedule.d-инвокации — это даёт динамику без
 # `xkeen -restart` при работе Keenetic-расписаний (родительский контроль).
 sync_deny_mac_ipset() {
-    command -v ipset >/dev/null 2>&1 || return 0
-    ipset create "$name_ipset_deny_mac" hash:mac -exist 2>/dev/null || return 0
+    command -v ipset >/dev/null 2>&1 || return 1
+    ipset create "$name_ipset_deny_mac" hash:mac -exist 2>/dev/null || return 1
     _xkeen_deny_tmp="${name_ipset_deny_mac}_tmp_$$"
-    ipset create "$_xkeen_deny_tmp" hash:mac -exist 2>/dev/null
-    ipset flush "$_xkeen_deny_tmp" >/dev/null 2>&1
+    ipset create "$_xkeen_deny_tmp" hash:mac -exist 2>/dev/null || return 1
+    ipset flush "$_xkeen_deny_tmp" >/dev/null 2>&1 || return 1
     _xkeen_hotspot_json=$(curl_api "${url_server}/${url_hotspot}" 2>/dev/null)
     if [ -z "$_xkeen_hotspot_json" ]; then
         # Сбой RCI/curl: не swap'аем пустой tmp поверх живого набора —
         # иначе родительский контроль «Без интернета» снимается до следующего успеха.
         ipset destroy "$_xkeen_deny_tmp" 2>/dev/null
         unset _xkeen_deny_tmp _xkeen_hotspot_json
-        return 0
+        return 1
     fi
     if ! printf '%s' "$_xkeen_hotspot_json" | jq -e '
         if type == "array" then true
@@ -4594,38 +4618,64 @@ emergency_clear() {
 # rc 0 - перехват применён (в т.ч. если снятие Kill-switch подтвердить не удалось,
 # об этом выводится предупреждение); rc 1 - правила применены не полностью:
 # ready сохраняется, чтобы NDM повторил применение, Kill-switch не снимается.
+_geo_header() {
+    ipset list "$1" -t 2>/dev/null | awk -F': ' '
+        /^Size in memory:/ { size=$2 }
+        /^Number of entries:/ { count=$2 }
+        END {
+            if (size ~ /^[0-9]+$/ && count ~ /^[0-9]+$/) print size ":" count
+            else if (size ~ /^[0-9]+$/) print size
+        }'
+}
+
+_load_geo_cached() {
+    local source header cached cached_src cache="$xkeen_rundir/$1.stamp"
+    source=$(stat -t "$2" 2>/dev/null || :)
+    header=$(_geo_header "$1") || header=""
+    cached=$(cat "$cache" 2>/dev/null || :)
+    if [ -n "$source" ] && [ -n "$header" ] && [ "$cached" = "$source|$header" ]; then
+        return 0
+    fi
+    cached_src=${cached%%|*}
+    if [ -n "$source" ] && [ -n "$header" ] && [ "$cached_src" = "$source" ] &&
+       ipset save "$1" 2>/dev/null | awk '/^add /{ok=1; exit} END{exit !ok}'; then
+        return 0
+    fi
+    rm -f "$cache" || return 1
+    load_ipset "$@" || return 1
+    header=$(_geo_header "$1") || header=""
+    if [ -n "$source" ] && [ -n "$header" ] &&
+       [ "$(stat -t "$2" 2>/dev/null || :)" = "$source" ]; then
+        printf '%s|%s\n' "$source" "$header" > "$cache"
+    fi
+}
+
+_apply_startup_hook() {
+    local synced=0 hold=0
+    if [ -n "${_deny_pid:-}" ]; then
+        wait "$_deny_pid" && synced=1
+        _deny_pid=""
+    fi
+    [ ! -f "$xkeen_rundir/ks.hold" ] || hold=1
+    rm -f "$xkeen_rundir/ks.hold" || return 1
+    if _XKEEN_DENY_MAC_SYNCED="$synced" sh "$file_netfilter_hook"; then
+        return 0
+    fi
+    [ "$hold" -eq 0 ] || printf '%s\n' hold > "$xkeen_rundir/ks.hold"
+    return 1
+}
+
 _activate_proxy_rules() {
-    rm -f "$xkeen_rundir/ks.hold"
     _activate_rc=0
-    if [ "$mode_proxy" != "Other" ] && ! _XKEEN_DENY_MAC_SYNCED=1 sh "$file_netfilter_hook"; then
+    if [ "$mode_proxy" != "Other" ] && ! _apply_startup_hook; then
         _activate_rc=1
         log_warning_terminal "Не удалось применить netfilter-хук"
     fi
-    # Загружаем geo_exclude/geo_exclude6 только если набор пуст, изменился файл
-    # или изменился Size in memory (ловит ручной ipset flush за ~10 мс).
     if [ "$iptables_supported" = "true" ] && [ -f "$ru_exclude_ipv4" ]; then
-        _ge4_stamp=$(stat -t "$ru_exclude_ipv4" 2>/dev/null || :)
-        _ge4_mem=$(ipset list geo_exclude -t 2>/dev/null | awk -F': ' '/^Size in memory:/{print $2; exit}')
-        _ge4_cache="$xkeen_rundir/geo_exclude.stamp"
-        if [ -n "$_ge4_stamp" ] && [ -n "$_ge4_mem" ] && [ "$(cat "$_ge4_cache" 2>/dev/null)" = "${_ge4_stamp}|${_ge4_mem}" ]; then
-            :
-        elif [ -z "$_ge4_mem" ] || [ "$(cut -d'|' -f1 "$_ge4_cache" 2>/dev/null)" != "$_ge4_stamp" ] || ! ipset save geo_exclude 2>/dev/null | awk '/^add /{ok=1; exit} END{exit !ok}'; then
-            load_ipset geo_exclude "$ru_exclude_ipv4" inet
-            _ge4_mem=$(ipset list geo_exclude -t 2>/dev/null | awk -F': ' '/^Size in memory:/{print $2; exit}')
-            [ -n "$_ge4_stamp" ] && [ -n "$_ge4_mem" ] && printf '%s|%s\n' "$_ge4_stamp" "$_ge4_mem" > "$_ge4_cache" 2>/dev/null || :
-        fi
+        _load_geo_cached geo_exclude "$ru_exclude_ipv4" inet || _activate_rc=1
     fi
     if [ "$ip6tables_supported" = "true" ] && [ -f "$ru_exclude_ipv6" ]; then
-        _ge6_stamp=$(stat -t "$ru_exclude_ipv6" 2>/dev/null || :)
-        _ge6_mem=$(ipset list geo_exclude6 -t 2>/dev/null | awk -F': ' '/^Size in memory:/{print $2; exit}')
-        _ge6_cache="$xkeen_rundir/geo_exclude6.stamp"
-        if [ -n "$_ge6_stamp" ] && [ -n "$_ge6_mem" ] && [ "$(cat "$_ge6_cache" 2>/dev/null)" = "${_ge6_stamp}|${_ge6_mem}" ]; then
-            :
-        elif [ -z "$_ge6_mem" ] || [ "$(cut -d'|' -f1 "$_ge6_cache" 2>/dev/null)" != "$_ge6_stamp" ] || ! ipset save geo_exclude6 2>/dev/null | awk '/^add /{ok=1; exit} END{exit !ok}'; then
-            load_ipset geo_exclude6 "$ru_exclude_ipv6" inet6
-            _ge6_mem=$(ipset list geo_exclude6 -t 2>/dev/null | awk -F': ' '/^Size in memory:/{print $2; exit}')
-            [ -n "$_ge6_stamp" ] && [ -n "$_ge6_mem" ] && printf '%s|%s\n' "$_ge6_stamp" "$_ge6_mem" > "$_ge6_cache" 2>/dev/null || :
-        fi
+        _load_geo_cached geo_exclude6 "$ru_exclude_ipv6" inet6 || _activate_rc=1
     fi
     load_user_ipset
     if [ "$_activate_rc" -ne 0 ]; then
@@ -4633,9 +4683,7 @@ _activate_proxy_rules() {
         return 1
     fi
     keep_killswitch="off"
-    if [ "$killswitch" != "on" ] && [ ! -e "$xkeen_rundir/ks.hold" ]; then
-        echo -e "  ${yellow}XKeen${reset} ${green}запущен${reset} в режиме ${light_blue}${mode_proxy}${reset} на ядре ${yellow}$core_title${reset}"
-    elif disable_killswitch; then
+    if disable_killswitch; then
         echo -e "  ${yellow}XKeen${reset} ${green}запущен${reset} в режиме ${light_blue}${mode_proxy}${reset} на ядре ${yellow}$core_title${reset}"
     else
         echo -e "  ${yellow}XKeen${reset} запущен, но не удалось подтвердить отключение Kill-switch; часть трафика может оставаться заблокированной" >&2
@@ -4711,6 +4759,7 @@ proxy_start() {
         if command -v ipset >/dev/null 2>&1; then
             ipset create "$name_ipset_deny_mac" hash:mac -exist 2>/dev/null || :
             sync_deny_mac_ipset >/dev/null 2>&1 &
+            _deny_pid=$!
         fi
         process_user_ports
         process_mark_var custom_mark
@@ -4779,9 +4828,8 @@ proxy_start() {
                 return 1
             fi
             : > "$xkeen_rundir/ready"
-            rm -f "$xkeen_rundir/ks.hold"
             # ready не удаляется: следующее событие NDM повторит применение
-            if [ "$mode_proxy" != "Other" ] && ! sh "$file_netfilter_hook"; then
+            if [ "$mode_proxy" != "Other" ] && ! _apply_startup_hook; then
                 log_warning_terminal "Не удалось применить netfilter-хук"
                 _release_coldstart_guard
                 if [ "$_ps_mutex_rc" -eq 0 ]; then
@@ -4977,7 +5025,7 @@ wait_for_ready() {
     val=${start_delay:-60}
     val=${val#"${val%%[!0]*}"}
     val=${val:-0}
-    _max=$(( val * 6 ))
+    _max=$(( (val * 20 + 2) / 3 ))
     _attempt=0
     _probe_ko=$(find_module_path "xt_TPROXY.ko")
 
