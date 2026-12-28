@@ -2726,6 +2726,7 @@ EOL
     inject_var killswitch "$killswitch"
     inject_var allow_noisp "$allow_noisp"
     inject_var renew_clients "${renew_clients:-}"
+    inject_var renew_policy_direct "${renew_policy_direct:-}"
 
     # Встраиваем _xkeen_journal в proxy.sh без зависимости от /opt/sbin/.xkeen
     sed -n '/^_xkeen_journal() {$/,/^}$/p' "$0" >> "$file_netfilter_hook"
@@ -3060,15 +3061,20 @@ if proxy_status; then
     # This runs only on a cache miss. Never save the Direct token in ctmark.
     _renew_classify() {
         [ -n "$renew_clients" ] || return 0
-        local direct wan_dev lan_nets
-        wan_dev=$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')
-        lan_nets=$(ip -4 route show proto kernel scope link 2>/dev/null | awk -v w="$wan_dev" '
-            $1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/ && ($3 != w) { print $1 }')
+        local direct wan_devs lan_nets
+        wan_devs=$(ip -4 route show table all default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}' | sort -u)
+        lan_nets=$(ip -4 route show proto kernel scope link 2>/dev/null | awk -v w="$wan_devs" '
+            BEGIN { n=split(w, a, "\n"); for(i=1;i<=n;i++) if(a[i]!="") is_wan[a[i]]=1 }
+            $1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/ {
+                dev=""
+                for(i=1;i<=NF;i++) if($i=="dev"){dev=$(i+1); break}
+                if(dev!="" && !is_wan[dev]) print $1
+            }')
         direct=$(printf '%s\n%s\n%s\n' "$_xkeen_v4_nat_rules" "===mangle===" "$_xkeen_v4_mangle_rules" |
             awk -v clients="$renew_clients" -v chain="$name_chain" -v tag="$comment_tag" \
                 -v force="$dscp_force_proxy" -v full="$policy_mark_full" -v mode="$mode_proxy" -v tmark="$table_mark" \
                 -v ports="$port_donor" -v proxy="$dscp_proxy" -v pmark="$policy_mark" \
-                -v upol="${user_policies:-}" -v lannets="$lan_nets" '
+                -v upol="${user_policies:-}" -v pdmap="${renew_policy_direct:-}" -v lannets="$lan_nets" '
             BEGIN {
                 n=split(clients, client, "\n")
                 if (force=="") force=61
@@ -3078,17 +3084,25 @@ if proxy_status; then
                 proto=(mode=="Hybrid" ? "tcp" : "")
                 ln=split(lannets, larr, "\n")
                 for(i=1;i<=ln;i++) if (larr[i]!="") is_lan[larr[i]]=1
+                has_pdmap=(pdmap!="")
+                if (has_pdmap) {
+                    pn=split(pdmap, parr, "\n")
+                    for(i=1;i<=pn;i++) {
+                        if (split(parr[i], pf, " ") == 3) pt_tok[tolower(pf[1])]=pf[3]
+                    }
+                }
             }
-            function emit(condition, lan,   i,p,line) {
+            function emit(condition, lan, tok,   i,p,line,target) {
                 if (condition=="" || seen[condition]++) return
+                target=(lan ? "0x584b004c" : (tok!="" ? tok : "0x584b0044"))
                 for(i=1;i<=n;i++) {
                     split(client[i],p," ")
                     line="-A PREROUTING -i " p[2] " -s " p[1] " -m mark ! --mark " tmark " " condition " -m comment --comment " tag " -j MARK --set-mark "
-                    if (lan) local_rules=local_rules line "0x584b004c\n"
-                    else print line "0x584b0044"
+                    if (lan) local_rules=local_rules line target "\n"
+                    else print line target
                 }
             }
-            function emit_port_complement(plist, mguard,   count,port,chunks,used,i,cost) {
+            function emit_port_complement(plist, mguard, tok,   count,port,chunks,used,i,cost) {
                 if (plist=="") return
                 count=split(plist,port,","); chunks=""; used=0
                 for(i=1;i<=count;i++) {
@@ -3098,8 +3112,8 @@ if proxy_status; then
                     used+=cost
                 }
                 if (proxy!="") chunks=chunks " -m dscp ! --dscp " proxy
-                emit("-p tcp" mguard chunks guard)
-                emit("-p udp" mguard chunks guard)
+                emit("-p tcp" mguard chunks guard, 0, tok)
+                emit("-p udp" mguard chunks guard, 0, tok)
             }
             /^===mangle===/ { proto=(mode=="Hybrid" ? "udp" : ""); next }
             $2==chain && $NF=="RETURN" {
@@ -3129,14 +3143,27 @@ if proxy_status; then
                 # Only directly connected non-WAN kernel subnets get Local token.
                 for (net in is_lan) emit("-d " net, 1)
                 # Complement of global donor list for main policy.
-                emit_port_complement(ports, pguard)
-                # Complement of per-policy include ports for additional policies.
+                emit_port_complement(ports, pguard, "0x584b0044")
+                # Complement of per-policy include ports for additional policies,
+                # using each policy own Direct token (fail-closed if unmapped).
                 if (upol!="") {
                     un=split(upol, uarr, "\n")
+                    pidx=0
                     for(i=1;i<=un;i++) {
                         split(uarr[i], f, "|")
-                        if (f[2]!="" && f[3]=="include" && f[4]!="") {
-                            emit_port_complement(f[4], " -m mark --mark 0x" f[2])
+                        if (f[2]=="") continue
+                        pidx++
+                        if (pidx>255) continue
+                        if (f[3]=="include" && f[4]!="") {
+                            pmk=tolower(f[2])
+                            if (has_pdmap) {
+                                utok=pt_tok[pmk]
+                                if (utok=="") continue
+                            } else {
+                                utok=sprintf("0x584b44%02x", pidx)
+                            }
+                            emit_port_complement(f[4], " -m mark --mark 0x" f[2], utok)
+                            emit_port_complement(f[4], " -m mark --mark 0x0 -m connmark --mark 0x" f[2], utok)
                         }
                     }
                 }
@@ -3148,7 +3175,7 @@ if proxy_status; then
         # A restore-mark must not overwrite this packet's Direct decision.
         # Neither token may be copied into conntrack by a save-mark rule.
         _xkeen_v4_mangle_rules=$(printf '%s' "$_xkeen_v4_mangle_rules" |
-            sed 's/ -j CONNMARK / -m mark ! --mark 0x584b0044\/0xfffffff7 -j CONNMARK /') || return 1
+            sed 's/ -j CONNMARK / -m mark ! --mark 0x584b0044\/0xfffffff7 -m mark ! --mark 0x584b4400\/0xffffff00 -j CONNMARK /') || return 1
         _xkeen_v4_mangle_rules="$direct
 $_xkeen_v4_mangle_rules
 "
@@ -4974,7 +5001,10 @@ _renew_rules() {
 _renew_sync() {
     local state="$xkeen_rundir/renew.clients" old="" wanted="" rules src dev entry
     local prior="" rt="" direct="$xkeen_rundir/renew.direct" records="" lan
+    local pmap="" pidx=0 up_name up_mark up_mode up_ports up_rt up_tok
+    local desired_direct="" target_rt target_tok
     renew_clients=""
+    renew_policy_direct=""
     [ ! -f "$direct" ] || prior=$(cat "$direct") || return 1
     if [ -f "$state" ]; then old=$(cat "$state") || return 1; fi
     if [ "$1" = start ] && [ -f "$xkeen_config" ]; then
@@ -4986,8 +5016,24 @@ _renew_sync() {
         rt=main
         if [ -n "${policy_mark:-}" ]; then
             rt=$(printf '%s\n' "$rules" | awk -v mark="$policy_mark" '
-                $2=="from" && $3=="all" && $4=="fwmark" && $5==mark && $6=="lookup" && $7~/^[0-9]+$/ {print $7; exit}')
+                $2=="from" && $3=="all" && $4=="fwmark" && tolower($5)==tolower(mark) && $6=="lookup" && $7~/^[0-9]+$/ {print $7; exit}')
             [ -n "$rt" ] || return 1
+        fi
+        # Map each additional policy to its own Direct token and routing table.
+        if [ -n "${user_policies:-}" ]; then
+            while IFS='|' read -r up_name up_mark up_mode up_ports; do
+                [ -n "$up_mark" ] || continue
+                pidx=$((pidx + 1))
+                [ "$pidx" -le 255 ] || break
+                up_rt=$(printf '%s\n' "$rules" | awk -v mark="0x$up_mark" '
+                    $2=="from" && $3=="all" && $4=="fwmark" && tolower($5)==tolower(mark) && $6=="lookup" && $7~/^[0-9]+$/ {print $7; exit}')
+                [ -n "$up_rt" ] || continue
+                up_tok=$(printf '0x584b44%02x' "$pidx")
+                pmap="${pmap}${up_mark} ${up_rt} ${up_tok}
+"
+            done <<EOF
+$user_policies
+EOF
         fi
         # Reject competing routes ahead of the barrier. A newly generated
         # fwmark rule gets a lower numeric preference from the kernel.
@@ -4996,7 +5042,7 @@ _renew_sync() {
             $1+0>1149 { next }
             $0==$1" from all fwmark "mark" lookup "tbl && !blocked { next }
             $1=="1147:" && $4=="fwmark" && $5=="0x584b004c" && $6=="iif" && $8=="lookup" { next }
-            $1=="1148:" && $4=="fwmark" && $5=="0x584b0044" && $6=="iif" && $8=="lookup" { next }
+            $1=="1148:" && $4=="fwmark" && ($5=="0x584b0044" || $5 ~ /^0x584b44[0-9a-f][0-9a-f]$/) && $6=="iif" && $8=="lookup" { next }
             $1=="1149:" && $4=="iif" && $6=="blackhole" { blocked=1; next }
             { bad=1 }
             END { exit (!local_ok || bad) }' || return 1
@@ -5016,32 +5062,52 @@ _renew_sync() {
         done <<EOF
 $wanted
 EOF
+        while read -r src dev; do
+            [ -n "$src" ] || continue
+            desired_direct="${desired_direct}${src} ${dev} ${rt} 0x584b0044
+"
+            while read -r up_mark up_rt up_tok; do
+                [ -n "$up_tok" ] || continue
+                desired_direct="${desired_direct}${src} ${dev} ${up_rt} ${up_tok}
+"
+            done <<EOF
+$pmap
+EOF
+        done <<EOF
+$wanted
+EOF
     fi
     # A missing Direct lookup falls through to the source blackhole.
-    while read -r src dev entry; do
+    while read -r src dev entry target_tok; do
         [ -n "$src" ] || continue
-        if [ "$entry" = "$rt" ] && printf '%s\n' "$wanted" | grep -Fxq "$src $dev"; then
+        [ -n "$target_tok" ] || target_tok="0x584b0044"
+        if [ -n "$desired_direct" ] && printf '%s' "$desired_direct" | grep -Fxq "$src $dev $entry $target_tok"; then
             continue
         fi
-        printf '%s\n' "$rules" | grep -Fxq "1148: from $src fwmark 0x584b0044 iif $dev lookup $entry" || continue
-        ip -4 rule del pref 1148 from "$src" iif "$dev" fwmark 0x584b0044 lookup "$entry" || return 1
+        printf '%s\n' "$rules" | grep -Fxq "1148: from $src fwmark $target_tok iif $dev lookup $entry" || continue
+        ip -4 rule del pref 1148 from "$src" iif "$dev" fwmark "$target_tok" lookup "$entry" || return 1
     done <<EOF
 $prior
 EOF
-    while read -r src dev; do
+    while read -r src dev target_rt target_tok; do
         [ -n "$src" ] || continue
-        entry="1148: from $src fwmark 0x584b0044 iif $dev lookup $rt"
+        entry="1148: from $src fwmark $target_tok iif $dev lookup $target_rt"
         if printf '%s\n' "$rules" | grep -Fxq "$entry"; then
-            printf '%s\n' "$prior" | grep -Fxq "$src $dev $rt" || return 1
+            printf '%s\n' "$prior" | grep -Fxq "$src $dev $target_rt $target_tok" || return 1
         else
-            ip -4 rule add pref 1148 from "$src" iif "$dev" fwmark 0x584b0044 lookup "$rt" || return 1
-            if ! printf '%s %s %s\n' "$src" "$dev" "$rt" >> "$direct"; then
-                ip -4 rule del pref 1148 from "$src" iif "$dev" fwmark 0x584b0044 lookup "$rt"
+            ip -4 rule add pref 1148 from "$src" iif "$dev" fwmark "$target_tok" lookup "$target_rt" || return 1
+            if ! printf '%s %s %s %s\n' "$src" "$dev" "$target_rt" "$target_tok" >> "$direct"; then
+                ip -4 rule del pref 1148 from "$src" iif "$dev" fwmark "$target_tok" lookup "$target_rt"
                 return 1
             fi
         fi
-        records="$records$src $dev $rt
+        records="${records}${src} ${dev} ${target_rt} ${target_tok}
 "
+    done <<EOF
+$desired_direct
+EOF
+    while read -r src dev; do
+        [ -n "$src" ] || continue
         lan="1147: from $src fwmark 0x584b004c iif $dev lookup main suppress_prefixlength 0"
         if printf '%s\n' "$rules" | grep -Fxq "$lan"; then
             printf '%s\n' "$old" | grep -Fxq "$src $dev" || return 1
@@ -5057,6 +5123,7 @@ EOF
         rm -f "$direct" || return 1
     fi
     renew_clients="$wanted"
+    renew_policy_direct="$pmap"
     # Install first. Never remove the old guard on a failed addition.
     while read -r src dev; do
         [ -n "$src" ] || continue
