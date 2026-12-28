@@ -78,7 +78,11 @@ install_xkeen() {
         rm -f "$install_dir/xkeen.old" || return 1
         rm -rf "$install_dir/.xkeen.old" "$stage_dir" || return 1
     fi
-    [ -d "$log_dir/xkeen" ] && rm -rf "$log_dir/xkeen"
+    if [ -d "$log_dir/xkeen" ]; then
+        if [ ! -e "$log_dir/xkeen/service.log" ] && [ ! -e "$log_dir/xkeen/service.log.1" ]; then
+            rm -rf "$log_dir/xkeen"
+        fi
+    fi
     return 0
 }
 
