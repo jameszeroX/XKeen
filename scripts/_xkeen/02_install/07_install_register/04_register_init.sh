@@ -4629,16 +4629,11 @@ _geo_header() {
 }
 
 _load_geo_cached() {
-    local source header cached cached_src cache="$xkeen_rundir/$1.stamp"
+    local source header cached cache="$xkeen_rundir/$1.stamp"
     source=$(stat -t "$2" 2>/dev/null || :)
     header=$(_geo_header "$1") || header=""
     cached=$(cat "$cache" 2>/dev/null || :)
     if [ -n "$source" ] && [ -n "$header" ] && [ "$cached" = "$source|$header" ]; then
-        return 0
-    fi
-    cached_src=${cached%%|*}
-    if [ -n "$source" ] && [ -n "$header" ] && [ "$cached_src" = "$source" ] &&
-       ipset save "$1" 2>/dev/null | awk '/^add /{ok=1; exit} END{exit !ok}'; then
         return 0
     fi
     rm -f "$cache" || return 1
