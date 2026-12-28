@@ -62,14 +62,24 @@ _renew_sync stop
 ! grep -q blackhole "$work/rules" || exit 1
 grep -q '200: from all lookup 200' "$work/rules"
 
-# Verify _renew_classify preserves Direct, IPSet, GeoIP override, DSCP 61/62, LAN, and CONNMARK guard
+# Verify _renew_classify preserves Direct, IPSet, GeoIP override, DSCP 61/62, policy include ports, LAN, and CONNMARK guard
 eval "$(sed -n '/^    _renew_classify() {/,/^    }$/p' "$root/scripts/_xkeen/02_install/07_install_register/04_register_init.sh")"
+ip() {
+    case "$*" in
+        '-4 route show default') echo 'default via 192.0.2.1 dev wan0' ;;
+        '-4 route show proto kernel scope link')
+            printf '%s\n' '192.168.1.0/24 dev br0 src 192.168.1.1' '192.0.2.0/24 dev wan0 src 192.0.2.2' ;;
+        *) return 1 ;;
+    esac
+}
 renew_clients='192.168.1.253 br0'
 name_chain='xkeen'
 comment_tag='xkeen_rule'
 dscp_force_proxy='61'
 dscp_proxy=''
+policy_mark='0xffffaaa'
 policy_mark_full='0xffffbbb'
+user_policies='extra|ffffccc|include|443'
 mode_proxy='Hybrid'
 port_donor='80,443'
 _xkeen_v4_nat_rules='-A xkeen -d 192.168.0.0/16 -m comment --comment xkeen_rule -j RETURN
@@ -80,10 +90,12 @@ _xkeen_v4_nat_rules='-A xkeen -d 192.168.0.0/16 -m comment --comment xkeen_rule 
 _xkeen_v4_mangle_rules='-A xkeen -m set --match-set user_exclude dst -m comment --comment xkeen_rule -j RETURN
 -A xkeen -p udp -m mark ! --mark 0x0 -m comment --comment xkeen_rule -j CONNMARK --save-mark'
 _renew_classify
-printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-d 192.168.0.0/16 -m comment --comment xkeen_rule -j MARK --set-mark 0x584b004c'
-printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-m set --match-set user_exclude dst -m dscp ! --dscp 61 -m connmark ! --mark 0xffffbbb -m comment --comment xkeen_rule -j MARK --set-mark 0x584b0044'
-printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-m set --match-set geo_exclude dst -m set ! --match-set geo_override dst -m dscp ! --dscp 61 -m connmark ! --mark 0xffffbbb -m comment --comment xkeen_rule -j MARK --set-mark 0x584b0044'
-printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-m dscp --dscp 62 -m connmark ! --mark 0xffffbbb -m comment --comment xkeen_rule -j MARK --set-mark 0x584b0044'
+printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-d 192.168.1.0/24 -m comment --comment xkeen_rule -j MARK --set-mark 0x584b004c'
+! printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '192.0.2.0/24' || exit 1
+printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-m mark --mark 0xffffaaa -m set --match-set user_exclude dst -m dscp ! --dscp 61 -m connmark ! --mark 0xffffbbb -m comment --comment xkeen_rule -j MARK --set-mark 0x584b0044'
+printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-m mark --mark 0xffffaaa -m set --match-set geo_exclude dst -m set ! --match-set geo_override dst -m dscp ! --dscp 61 -m connmark ! --mark 0xffffbbb -m comment --comment xkeen_rule -j MARK --set-mark 0x584b0044'
+printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-m mark --mark 0xffffaaa -m dscp --dscp 62 -m connmark ! --mark 0xffffbbb -m comment --comment xkeen_rule -j MARK --set-mark 0x584b0044'
+printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-p tcp -m mark --mark 0xffffccc -m multiport ! --dports 443 -m dscp ! --dscp 61 -m connmark ! --mark 0xffffbbb -m comment --comment xkeen_rule -j MARK --set-mark 0x584b0044'
 ! printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-m dscp --dscp 61 ' || exit 1
 printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-m mark ! --mark 0x584b0044/0xfffffff7 -j CONNMARK'
-echo "OK: opt-in, validation, repeated start, conflict, scoped stop, direct/ipset/dscp/lan classify"
+echo "OK: opt-in, validation, repeated start, conflict, scoped stop, direct/ipset/dscp/policy-include/lan classify"
