@@ -132,7 +132,12 @@ if [ "$dscp_enable" = "off" ]; then
 fi
 
 # Функция журналирования
-log_router() { logger -p "$1" -t "$name_app" "$2"; }
+log_router() {
+    local module=/opt/sbin/.xkeen/01_info/09_info_journal.sh
+    [ -r "$module" ] || return 0
+    . "$module"
+    _xkeen_journal /opt/etc/xkeen/xkeen.json /opt/var/log/xkeen "$name_app" "$1" "$2"
+}
 
 # Сообщения начинаются с пустой строки и не заканчиваются ею. Если выводилось
 # хотя бы одно сообщение, перед дальнейшим выводом (старт прокси-клиента)
@@ -2665,7 +2670,12 @@ restart_script() {
     exec /bin/sh "$0" "$@"
 }
 
-log_router() { logger -p "$1" -t "$name_app" "$2"; }
+log_router() {
+    local module=/opt/sbin/.xkeen/01_info/09_info_journal.sh
+    [ -r "$module" ] || return 0
+    . "$module"
+    _xkeen_journal /opt/etc/xkeen/xkeen.json /opt/var/log/xkeen "$name_app" "$1" "$2"
+}
 
 # Дубль функции: см. также top-level копию в 04_register_init.sh и
 # 01_info_common.sh:curl_api — правь все три места синхронно.
