@@ -3859,7 +3859,25 @@ USER_POLICIES_EOF
         fi
     fi
 
-    if [ -n "$_xkeen_cur_wan" ] && [ "$_xkeen_cur_wan" = "$_xkeen_prev_wan" ] && _xkeen_rules_intact; then
+    # Кэш готовых restore-блобов. При включённом strict_killswitch в ключ
+    # входят также текущие default/kernel маршруты, чтобы смена топологии
+    # (например, LAN -> WAN) сразу инвалидировала устаревшие Local-правила.
+    _xkeen_cache_dir="$_xkeen_rundir/rules_cache"
+
+    _xkeen_cache_key() {
+        if [ -n "$renew_clients" ]; then
+            { cat "$0"; ip -4 route show table all default 2>/dev/null; ip -4 route show proto kernel scope link 2>/dev/null; } | md5sum 2>/dev/null | awk '{print $1}'
+        else
+            md5sum "$0" 2>/dev/null | awk '{print $1}'
+        fi
+    }
+
+    _xkeen_cache_valid() {
+        [ -s "$_xkeen_cache_dir/key" ] || return 1
+        [ "$(cat "$_xkeen_cache_dir/key" 2>/dev/null)" = "$(_xkeen_cache_key)" ]
+    }
+
+    if _xkeen_cache_valid && [ -n "$_xkeen_cur_wan" ] && [ "$_xkeen_cur_wan" = "$_xkeen_prev_wan" ] && _xkeen_rules_intact; then
         # IP тот же, цепочки целы: deny-MAC обновляется и для schedule.d —
         # здесь curl под lock только мешает соседним событиям NDM.
         [ "$iptables_supported" = "true" ] && _xkeen_refill_geo_if_empty geo_exclude "$ru_exclude_ipv4" inet
@@ -3869,7 +3887,7 @@ USER_POLICIES_EOF
         exit 0
     fi
 
-    if _xkeen_rules_intact; then
+    if _xkeen_cache_valid && _xkeen_rules_intact; then
         [ "$iptables_supported" = "true" ] && configure_route 4
         [ "$ip6tables_supported" = "true" ] && configure_route 6
         [ -n "$_xkeen_cur_wan" ] && printf '%s' "$_xkeen_cur_wan" > "$_xkeen_wan_state"
@@ -3877,16 +3895,6 @@ USER_POLICIES_EOF
         _xkeen_sync_deny_mac_ipset
         exit 0
     fi
-
-    # Кэш готовых restore-блобов. Набор правил полностью детерминирован
-    # конфигурацией, запечённой в этот файл при генерации, — на каждом
-    # прогоне пересобирать его сотнями shell-вызовов незачем. После полной
-    # сборки блобы сохраняются в /tmp с ключом = md5 самого хука: любое
-    # изменение конфигурации перегенерирует хук и инвалидирует кэш,
-    # перезагрузка очищает /tmp. При попадании в кэш хук сразу применяет
-    # блобы — окно «NDM снёс цепочки, правил нет» сокращается до
-    # длительности самих iptables-restore.
-    _xkeen_cache_dir="$_xkeen_rundir/rules_cache"
 
     _xkeen_ensure_ipsets() {
         command -v ipset >/dev/null 2>&1 || return 0
@@ -3904,11 +3912,6 @@ USER_POLICIES_EOF
             ipset create geo_exclude6 hash:net family inet6 -exist 2>/dev/null
             ipset create geo_override6 hash:net family inet6 -exist 2>/dev/null
         fi
-    }
-
-    _xkeen_cache_valid() {
-        [ -s "$_xkeen_cache_dir/key" ] || return 1
-        [ "$(cat "$_xkeen_cache_dir/key" 2>/dev/null)" = "$(md5sum "$0" 2>/dev/null | awk '{print $1}')" ]
     }
 
     # Восстанавливает хвостовой перевод строки, съеденный $(cat ...):
@@ -3938,7 +3941,7 @@ USER_POLICIES_EOF
         printf '%s' "$_xkeen_v4_mangle_rules" > "${_xkeen_cache_dir}.new/v4_mangle"
         printf '%s' "$_xkeen_v6_nat_rules"    > "${_xkeen_cache_dir}.new/v6_nat"
         printf '%s' "$_xkeen_v6_mangle_rules" > "${_xkeen_cache_dir}.new/v6_mangle"
-        md5sum "$0" 2>/dev/null | awk '{print $1}' > "${_xkeen_cache_dir}.new/key"
+        _xkeen_cache_key > "${_xkeen_cache_dir}.new/key"
         rm -rf "${_xkeen_cache_dir}.old" 2>/dev/null
         [ -d "$_xkeen_cache_dir" ] && mv "$_xkeen_cache_dir" "${_xkeen_cache_dir}.old" 2>/dev/null
         if mv "${_xkeen_cache_dir}.new" "$_xkeen_cache_dir" 2>/dev/null; then
@@ -4996,13 +4999,13 @@ proxy_start() {
         else
             log_router "warn" "RCI не вернул mark xkeen; без policy-mark будет применён явный режим проксирования всех"
         fi
+        policy_mark_full=$(get_policy_mark "$name_policy_full")
+        user_policies=$(resolve_user_policies)
+        user_policies=$(printf '%s' "$user_policies" | tr -d '\r')
         if ! _renew_sync start; then
             log_error_terminal "Не удалось настроить strict_killswitch: проверьте интерфейс, адреса и приоритеты ip rule"
             return 1
         fi
-        policy_mark_full=$(get_policy_mark "$name_policy_full")
-        user_policies=$(resolve_user_policies)
-        user_policies=$(printf '%s' "$user_policies" | tr -d '\r')
         # Метки ВСЕХ найденных политик (в т.ч. PBR-only) нужны хуку для bypass
         # в xkeen_out независимо от того, будет ли user_policies обнулён ниже
         # (политика xkeen не найдена -> перехват клиентов кастомных политик
