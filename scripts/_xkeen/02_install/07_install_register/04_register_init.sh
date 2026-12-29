@@ -4759,6 +4759,55 @@ _apply_startup_hook() {
     return 1
 }
 
+_proxy_port_listening() {
+    local proto="$1" port="$2" hex state
+    case "$port" in ''|*[!0-9]*) return 1 ;; esac
+    hex=$(printf '%04X' "$port")
+    if [ "$proto" = "tcp" ]; then
+        state="0A"
+        awk -v h=":$hex" -v st="$state" 'NR>1 && substr($2, length($2)-4)==h && $4==st {ok=1; exit} END{exit !ok}' \
+            /proc/net/tcp /proc/net/tcp6 2>/dev/null
+    else
+        state="07"
+        awk -v h=":$hex" -v st="$state" 'NR>1 && substr($2, length($2)-4)==h && $4==st {ok=1; exit} END{exit !ok}' \
+            /proc/net/udp /proc/net/udp6 2>/dev/null
+    fi
+}
+
+# Активное ожидание готовности ядра на HOLD-перезапуске вместо слепого sleep 3.
+# Проверяет, что ядро живо и уже открыло свои порты прослушивания; при падении
+# завершается сразу, при неизвестных портах (Other) откатывается к sleep 3.
+_wait_proxy_ready_hold() {
+    local _w_need_r=0 _w_need_tu=0 _w_need_tt=0 _w_i=0 _w_ok
+    [ -n "${port_redirect:-}" ] && _w_need_r=1
+    if [ -n "${port_tproxy:-}" ]; then
+        case " ${network_tproxy:-udp} " in
+            *" udp "*) _w_need_tu=1 ;;
+        esac
+        case " ${network_tproxy:-} " in
+            *" tcp "*) _w_need_tt=1 ;;
+        esac
+    fi
+    if [ "$_w_need_r" -eq 0 ] && [ "$_w_need_tu" -eq 0 ] && [ "$_w_need_tt" -eq 0 ]; then
+        sleep 3
+        return 0
+    fi
+    while [ "$_w_i" -lt 60 ]; do
+        proxy_status || return 0
+        _w_ok=1
+        [ "$_w_need_r" -eq 1 ]  && { _proxy_port_listening tcp "$port_redirect" || _w_ok=0; }
+        [ "$_w_ok" -eq 1 ] && [ "$_w_need_tu" -eq 1 ] && { _proxy_port_listening udp "$port_tproxy" || _w_ok=0; }
+        [ "$_w_ok" -eq 1 ] && [ "$_w_need_tt" -eq 1 ] && { _proxy_port_listening tcp "$port_tproxy" || _w_ok=0; }
+        if [ "$_w_ok" -eq 1 ]; then
+            usleep 150000 2>/dev/null || :
+            return 0
+        fi
+        usleep 50000 2>/dev/null || sleep 1
+        _w_i=$((_w_i + 1))
+    done
+    return 0
+}
+
 _activate_proxy_rules() {
     _activate_rc=0
     if [ "$mode_proxy" != "Other" ] && ! _apply_startup_hook; then
@@ -5042,11 +5091,10 @@ proxy_start() {
                             fi
                         ) &
                     else
-                        # HOLD-путь (restart): сначала подтверждаем, что ядро живо,
-                        # и только потом применяем перехват и снимаем Kill-switch.
-                        # Синхронно и под уже захваченным mutex: результат попадает
-                        # в код возврата, а другая операция не может вклиниться.
-                        sleep 3
+                        # HOLD-путь (restart): сначала подтверждаем, что ядро живо
+                        # и открыло порты прослушивания, и только потом применяем
+                        # перехват и снимаем Kill-switch (синхронно под mutex).
+                        _wait_proxy_ready_hold
                         if ! proxy_status; then
                             echo
                             echo -e "  Ядро ${yellow}$core_title${reset} ${red}аварийно завершилось${reset}"
