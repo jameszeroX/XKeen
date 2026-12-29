@@ -1,5 +1,21 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-29 17:50:18 MSK)
+
+Сборка из [`84782cf`](https://github.com/jameszeroX/XKeen/commit/84782cfc8dc0d0dc2a5811accc05698e3d120a2f).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/06507a0bdc071b765c9911d170aca7818052576d/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`696e106...84782cf`](https://github.com/jameszeroX/XKeen/compare/696e106882cc3d11108967eb5ef778413fdadec7...84782cfc8dc0d0dc2a5811accc05698e3d120a2f).
+
+###### Коммиты
+
+- perf(killswitch): actively probe listening proxy ports on hold-restart instead of blind sleep 3 ([`ac1263f`](https://github.com/jameszeroX/XKeen/commit/ac1263f873e727e3a5cd49822120bff4aad3494e)) — rangerxxyy
+- fix(init): reduce start_attempts from 10 to 2 and render ANSI colors in killswitch hold message ([`ce826af`](https://github.com/jameszeroX/XKeen/commit/ce826af5a6be935714a91feeb1e3c57df4cfa5a0)) — rangerxxyy
+- fix(register): stop migrating legacy start_attempts=10 on -uk ([`84782cf`](https://github.com/jameszeroX/XKeen/commit/84782cfc8dc0d0dc2a5811accc05698e3d120a2f)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-29 13:01:39 MSK)
 
 Сборка из [`acbf335`](https://github.com/jameszeroX/XKeen/commit/acbf335769f91e9a40e0da34fa7cfff079041b38).
