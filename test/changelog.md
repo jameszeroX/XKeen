@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-29 20:43:05 MSK)
+
+Сборка из [`32557c6`](https://github.com/jameszeroX/XKeen/commit/32557c6a6f680c3a99757d863e570d8833fa061a).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/a2276102c7632f8f6f60a34d86edff657b6e0002/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`1b5fdf0...32557c6`](https://github.com/jameszeroX/XKeen/compare/1b5fdf0a2bf9833f9ec31eee8172c9fa593d748b...32557c6a6f680c3a99757d863e570d8833fa061a).
+
+###### Коммиты
+
+- fix(netfilter): harden clean_firewall, killswitch unlink and geo_tmp cleanup ([`32557c6`](https://github.com/jameszeroX/XKeen/commit/32557c6a6f680c3a99757d863e570d8833fa061a)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-29 20:06:20 MSK)
 
 Сборка из [`d3a03de`](https://github.com/jameszeroX/XKeen/commit/d3a03deec0bcb8cedcaf162e591f9a9ae6ab7273).
