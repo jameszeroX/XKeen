@@ -77,7 +77,7 @@ toggle_param() {
 
     if ! awk -v param="$param" -v value="$desired_state" '
         !found && $0 ~ "^" param "=" {
-            sub(/"[^"]*"/, "\"" value "\"")
+            sub(/=[^[:space:]#]*/, "=\"" value "\"")
             found=1
         }
         {print}

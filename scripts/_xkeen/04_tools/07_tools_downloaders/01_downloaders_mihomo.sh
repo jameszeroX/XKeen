@@ -113,7 +113,7 @@ download_mihomo() {
         if [ -z "$download_url" ] || [ -z "$download_yq" ]; then
             printf "  ${red}Ошибка${reset}: Не удалось получить URL для загрузки Mihomo\n"
             [ -n "$_dlm_cache" ] && rm -f "$_dlm_cache"
-            exit 1
+            return 1
         fi
 
         filename=$(basename "$download_url")
@@ -171,8 +171,7 @@ download_mihomo() {
         fi
         if ! verify_github_sha256 "$tmp_ram/mihomo.$extension" "$download_url" "${mihomo_api_url}/tags/$VERSION_ARG"; then
             rm -f "$tmp_ram/mihomo.$extension"
-            [ -n "$_dlm_cache" ] && rm -f "$_dlm_cache"
-            [ "$autoinstall_mode" = "true" ] && return 1
+            [ "$autoinstall_mode" = "true" ] && { [ -n "$_dlm_cache" ] && rm -f "$_dlm_cache"; return 1; }
             continue
         fi
         [ -n "$_dlm_cache" ] && rm -f "$_dlm_cache"
