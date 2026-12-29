@@ -21,6 +21,7 @@ extract() {
 }
 file="$root/scripts/_xkeen/02_install/07_install_register/04_register_init.sh"
 eval "$(extract clean_firewall "$file")"
+eval "$(extract _xkeen_tagged_snapshot "$file")"
 
 xkeen_rundir="$work/run"
 mkdir -p "$xkeen_rundir"
@@ -57,6 +58,80 @@ clean_firewall
 rc=$?
 check 'cleanup failure is returned to caller' "$rc" 1
 check 'network lock is still released after cleanup failure' "$lock_release_count" 1
+
+# A late read failure must not invalidate even the first family's hook/rules.
+log_router() { printf '%s\n' "$*" >> "$work/log"; }
+get_ipver_support() { iptables_supported=true; ip6tables_supported=true; }
+iptables() {
+    case "$*" in
+        *" -S") echo '-N xkeen_test' ;;
+        *" -S "*) return 1 ;;
+        *) echo "$*" >> "$work/writes" ;;
+    esac
+}
+ip6tables() {
+    [ "$*" != "-w -t mangle -nL --line-numbers" ] || return 1
+    if [ "$*" = "-w -t mangle -S" ]; then
+        [ "$partial" = no ] || echo '-N xkeen_test'
+        echo "Can't find library for match 'ndmmark'" >&2
+        return 1
+    fi
+    iptables "$@"
+}
+for partial in yes no; do
+    echo 'mode_proxy=Hybrid' > "$file_netfilter_hook"
+    : > "$work/writes"
+    : > "$work/log"
+    lock_release_count=0
+    clean_firewall 2>"$work/err"
+    check "reject failed dump (partial=$partial)" "$?" 1
+    check 'preserve hook' "$(cat "$file_netfilter_hook")" 'mode_proxy=Hybrid'
+    check 'no firewall writes' "$(cat "$work/writes")" ''
+    check 'release lock' "$lock_release_count" 1
+    grep -q 'ip6tables.*mangle' "$work/log"
+    check 'identify failed table' "$?" 0
+done
+
+# A complete read of an inactive family can still contain stale rules.
+get_ipver_support() { iptables_supported=true; ip6tables_supported=false; }
+ip6tables() { iptables "$@"; }
+: > "$work/writes"
+clean_firewall
+check 'complete snapshots allow cleanup' "$?" 0
+check 'all four snapshots are processed' "$(grep -c ' -X xkeen_test' "$work/writes")" 4
+check 'successful cleanup clears hook' "$(cat "$file_netfilter_hook")" ''
+
+comment_tag=xkeen_rule
+iptables() {
+    case "$*" in
+        "-w -t nat -S")
+            echo '-P PREROUTING ACCEPT'
+            echo "Can't find library for match 'ndmmark'" >&2
+            return 1 ;;
+        "-w -t nat -nL --line-numbers")
+            printf '%s\n' 'Chain PREROUTING (policy ACCEPT)' '1 NDM all -- ndmmark' \
+                '2 xkeen_test tcp -- /* xkeen_rule */' 'Chain OUTPUT (policy ACCEPT)' \
+                'Chain xkeen_test (1 references)' ;;
+        "-w -t nat -S PREROUTING 2")
+            echo "-A PREROUTING -m comment --comment $actual_tag -j xkeen_test" ;;
+        *" -S") echo '-P OUTPUT ACCEPT' ;;
+        *) echo "$*" >> "$work/writes" ;;
+    esac
+}
+ip6tables() { return 1; }
+actual_tag=foreign
+echo 'mode_proxy=Hybrid' > "$file_netfilter_hook"
+: > "$work/writes"
+clean_firewall
+check 'reject changed rule number' "$?" 1
+check 'leave foreign rule intact' "$(cat "$work/writes")" ''
+check 'retain hook on inconsistent reads' "$(cat "$file_netfilter_hook")" 'mode_proxy=Hybrid'
+actual_tag=xkeen_rule
+clean_firewall
+check 'recover from ndmmark' "$?" 0
+check 'delete only by full rule and flush owned chain' "$(cat "$work/writes")" '-w -t nat -D PREROUTING -m comment --comment xkeen_rule -j xkeen_test
+-w -t nat -F xkeen_test
+-w -t nat -X xkeen_test'
 
 printf '\n=== passed: %s, failed: %s ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
