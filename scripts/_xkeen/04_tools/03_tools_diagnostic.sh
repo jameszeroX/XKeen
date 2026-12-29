@@ -60,6 +60,105 @@ diagnostic_policies() {
               | $names | index($d) != null)]' 2>/dev/null
 }
 
+# Хук содержит shell-код. Читаем только отдельные значения, не выполняя его.
+_doctor_field() {
+    sed -n "s/^$1='\\([^']*\\)'$/\\1/p" "$file_netfilter_hook" | head -n 1
+}
+
+_doctor_listener() {
+    local proto="$1" port="$2" hex state=07 file
+    case "$port" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$port" -gt 0 ] && [ "$port" -le 65535 ] || return 1
+    hex=$(printf ':%04X' "$port")
+    [ "$proto" = tcp ] && state=0A
+    for file in /proc/net/"$proto" /proc/net/"${proto}6"; do
+        [ -r "$file" ] || continue
+        awk -v h="$hex" -v s="$state" 'substr($2,length($2)-4)==h && $4==s {found=1; exit}
+            END {exit !found}' "$file" && return 0
+    done
+    return 1
+}
+
+_doctor_jump() {
+    local rules
+    rules=$("$1" -t "$2" -S PREROUTING 2>/dev/null) || return 1
+    printf '%s\n' "$rules" | awk -v target="$3" '
+        $1=="-A" && $2=="PREROUTING" {
+            for(i=3;i<NF;i++) if($i=="-j" && $(i+1)==target) found=1
+        } END {exit !found}'
+}
+
+doctor() {
+    local rc=0 policies core mode chain family table proto port protocols
+    if policies=$(diagnostic_policies); then
+        if [ "$policies" = '[]' ]; then
+            echo "[WARN] RCI: нет совпадающих политик"
+        else
+            echo "[OK] RCI: найдено политик $(printf '%s' "$policies" | jq length)"
+        fi
+    else
+        echo "[FAIL] Проверьте xkeen.json и доступ к RCI"
+        rc=1
+    fi
+    [ ! -f /tmp/.xkeen/ks.hold ] || echo "[WARN] Kill-switch: ks.hold"
+    if ! diagnostic_process_snapshot; then
+        echo "[FAIL] Xray и Mihomo не запущены"
+        return 1
+    fi
+    echo "[OK] $name_client PID $diagnostic_pid"
+    if [ ! -s "$file_netfilter_hook" ] || [ ! -x "$file_netfilter_hook" ]; then
+        echo "[FAIL] Нет исполняемого proxy.sh"
+        return 1
+    fi
+    core=$(_doctor_field name_client)
+    mode=$(_doctor_field mode_proxy)
+    chain=$(_doctor_field name_chain)
+    if [ "$core" != "$name_client" ] || [ -z "$chain" ]; then
+        echo "[FAIL] Проверьте ядро и имя цепочки в proxy.sh"
+        return 1
+    fi
+    case "$mode" in
+        Hybrid) set -- nat mangle ;;
+        Redirect) set -- nat ;;
+        TProxy) set -- mangle ;;
+        Other) echo "[WARN] Other: порты и правила не проверены"; return "$rc" ;;
+        *) echo "[FAIL] Неизвестный режим proxy.sh"; return 1 ;;
+    esac
+    echo "[OK] proxy.sh ($mode)"
+    for table in "$@"; do
+        if [ "$table" = nat ]; then
+            port=$(_doctor_field port_redirect)
+            protocols=tcp
+        else
+            port=$(_doctor_field port_tproxy)
+            protocols=$(_doctor_field network_tproxy)
+        fi
+        for proto in ${protocols:-unknown}; do
+            case "$proto" in tcp|udp) ;; *) echo "[FAIL] Протокол $table"; rc=1; continue ;; esac
+            if _doctor_listener "$proto" "$port"; then
+                echo "[OK] $proto/$port"
+            else
+                echo "[FAIL] Нет слушающего сокета $proto/$port"
+                rc=1
+            fi
+        done
+        for family in iptables ip6tables; do
+            case "$(_doctor_field "${family}_supported")" in
+                false) continue ;;
+                true) ;;
+                *) echo "[FAIL] Нет флага $family в proxy.sh"; rc=1; continue ;;
+            esac
+            if _doctor_jump "$family" "$table" "$chain"; then
+                echo "[OK] $family $table PREROUTING -> $chain"
+            else
+                echo "[FAIL] Не подтверждён переход $family $table PREROUTING -> $chain"
+                rc=1
+            fi
+        done
+    done
+    return "$rc"
+}
+
 diagnostic() {
     # Установка пути к файлу diagnostic
     diagnostic="/opt/diagnostic.txt"

@@ -1836,6 +1836,8 @@ while [ $# -gt 0 ]; do
         ;;
 
 
+        -doctor) doctor || xkeen_rc=1 ;;
+
         -diag)    # Диагностика XKeen
             location_entware_storage
             smart_clear

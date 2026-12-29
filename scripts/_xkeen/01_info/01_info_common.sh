@@ -427,7 +427,7 @@ xkeen_json_preflight() {
     for _xjp_arg in "$@"; do
         case "$_xjp_arg" in
             -h|-help|-v|-version|-about|-ad|-donate|-af|-feedback) ;;
-            -stop|-status|-diag|-kbr|-remove|-dk|-toff) ;;
+            -stop|-status|-diag|-doctor|-kbr|-remove|-dk|-toff) ;;
             -*) _xjp_exempt=0; break ;;
         esac
     done
@@ -764,7 +764,7 @@ if [ $# -gt 0 ]; then
     for _rci_arg in "$@"; do
         case "$_rci_arg" in
             -h|-help|-v|-version|-about|-ad|-donate|-af|-feedback) ;;
-            -stop|-status|-diag|-kbr|-remove|-dk|-toff) ;;
+            -stop|-status|-diag|-doctor|-kbr|-remove|-dk|-toff) ;;
             *) _rci_probe_needed=1; break ;;
         esac
     done

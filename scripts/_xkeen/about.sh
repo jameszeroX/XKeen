@@ -74,6 +74,7 @@ help_xkeen() {
     echo -e "	-d		${italic}Время ожидания успешного запуска XKeen${reset}"
     echo -e "	-fd		${italic}Включить | Отключить контроль файловых дескрипторов ядра проксирования${reset}"
     echo -e "	-cfd		${italic}Проверить количество файловых дескрипторов, открытых ядром проксирования${reset}"
+    echo -e "	-doctor		${italic}Проверить ядро, порты, RCI и переходы Firewall${reset}"
     echo -e "	-diag		${italic}Выполнить диагностику XKeen${reset}"
     echo -e "	-channel	${italic}Переключить канал получения обновлений XKeen (Stable/Dev версия)${reset}"
     echo -e "	-xtest		${italic}Проверить конфигурацию Xray на ошибки${reset}"
