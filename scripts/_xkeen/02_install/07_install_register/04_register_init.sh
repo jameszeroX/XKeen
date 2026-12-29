@@ -3036,12 +3036,23 @@ if proxy_status; then
     # Jump Kill-switch delete-list не удаляет: он снимается здесь и только
     # когда применились все таблицы, иначе часть трафика пошла бы напрямую.
     _xkeen_unlink_killswitch() {
-        if [ "$iptables_supported" = "true" ]; then
-            while iptables -w -t mangle -D PREROUTING $comment -j "${name_chain}_killswitch" >/dev/null 2>&1; do :; done
-        fi
-        if [ "$ip6tables_supported" = "true" ]; then
-            while ip6tables -w -t mangle -D PREROUTING $comment -j "${name_chain}_killswitch" >/dev/null 2>&1; do :; done
-        fi
+        _uk_chain="${name_chain}_killswitch"
+        for _uk_fam in iptables ip6tables; do
+            if [ "$_uk_fam" = "iptables" ] && [ "$iptables_supported" != "true" ]; then continue; fi
+            if [ "$_uk_fam" = "ip6tables" ] && [ "$ip6tables_supported" != "true" ]; then continue; fi
+            "$_uk_fam" -w -t mangle -nL "$_uk_chain" >/dev/null 2>&1 || continue
+            while "$_uk_fam" -w -t mangle -D PREROUTING $comment -j "$_uk_chain" >/dev/null 2>&1; do :; done
+            _uk_rules=$("$_uk_fam" -w -t mangle -nL PREROUTING 2>/dev/null) || {
+                log_router "err" "Не удалось проверить jump Kill-switch в $_uk_fam"
+                continue
+            }
+            if printf '%s\n' "$_uk_rules" | grep -Eq "^${_uk_chain}[[:space:]]"; then
+                log_router "err" "Не удалось снять jump Kill-switch в $_uk_fam после восстановления правил"
+                continue
+            fi
+            "$_uk_fam" -w -t mangle -F "$_uk_chain" >/dev/null 2>&1 || :
+            "$_uk_fam" -w -t mangle -X "$_uk_chain" >/dev/null 2>&1 || :
+        done
     }
 
     _xkeen_apply() {
@@ -3732,7 +3743,7 @@ USER_POLICIES_EOF
             _xkeen_table_intact "$_bin" "$_tbl" || return 1
         done
         if [ "$aghfix" = "on" ] && ! { [ "$file_dns" = "true" ] && [ "$proxy_dns" = "on" ]; }; then
-            "$_bin" -w -t nat -S _NDM_HOTSPOT_DNSREDIR 2>/dev/null | grep -q "$comment_tag" || return 1
+            "$_bin" -w -t nat -nL _NDM_HOTSPOT_DNSREDIR 2>/dev/null | grep -Fq "/* $comment_tag */" || return 1
         fi
         return 0
     }
@@ -3765,7 +3776,10 @@ USER_POLICIES_EOF
         ipset flush "$_rg_tmp" 2>/dev/null
         if sed -e 's/\r$//' -e 's/#.*//' -e '/^[[:space:]]*$/d' "$_rg_file" | \
              awk '{print "add '"$_rg_tmp"' "$1}' | ipset restore -exist; then
-            ipset swap "$_rg_set" "$_rg_tmp" 2>/dev/null || return 1
+            if ! ipset swap "$_rg_set" "$_rg_tmp" 2>/dev/null; then
+                ipset destroy "$_rg_tmp" 2>/dev/null
+                return 1
+            fi
         else
             log_router "warn" "Не удалось восстановить $_rg_set из $_rg_file"
         fi
@@ -4095,14 +4109,29 @@ clean_firewall() {
     # either acquiring the lock or confirming that this PID already owns it.
     [ "$_cf_nf_rc" -eq 1 ] && return 1
     _cf_failed=0
+    _cf_hook_failed=0
+    _cf_clean_failed=0
+    _cf_hook_bak=""
 
-    # Атомарно гасим хук: truncate live mid-renew больше не оставляем.
+    # Атомарно гасим хук, предварительно сохранив резервную копию вне netfilter.d
+    # (с правами 600, чтобы NDM не мог её запустить) на случай отказа clean_run.
     if [ -f "$file_netfilter_hook" ] || [ -e "$file_netfilter_hook" ]; then
+        if [ -s "$file_netfilter_hook" ]; then
+            _cf_hook_bak="$xkeen_rundir/proxy.sh.bak.$$"
+            if ! cp "$file_netfilter_hook" "$_cf_hook_bak" 2>/dev/null || ! chmod 600 "$_cf_hook_bak" 2>/dev/null; then
+                rm -f "$_cf_hook_bak" 2>/dev/null
+                log_router "err" "Не удалось сохранить резервную копию netfilter-хука перед очисткой"
+                if [ "$_cf_nf_rc" -ne 2 ]; then
+                    _release_nf_lock || :
+                fi
+                return 1
+            fi
+        fi
         _cf_hook_tmp="${file_netfilter_hook}.clean.$$"
         if ! : > "$_cf_hook_tmp"; then
-            _cf_failed=1
+            _cf_hook_failed=1
         elif ! mv -f "$_cf_hook_tmp" "$file_netfilter_hook" 2>/dev/null; then
-            : > "$file_netfilter_hook" || _cf_failed=1
+            : > "$file_netfilter_hook" || _cf_hook_failed=1
             rm -f "$_cf_hook_tmp" 2>/dev/null
         fi
     fi
@@ -4113,10 +4142,11 @@ clean_firewall() {
         [ "$family" = "iptables" ] && [ "$iptables_supported" != "true" ] && continue
         [ "$family" = "ip6tables" ] && [ "$ip6tables_supported" != "true" ] && continue
 
-        # -S по несуществующей цепочке завершается с ошибкой, как и -nL: один вызов вместо двух
-        if _cf_hs=$("$family" -w -t nat -S _NDM_HOTSPOT_DNSREDIR 2>/dev/null); then
-            printf '%s\n' "$_cf_hs" | grep -E -- "$comment_tag" | sed 's/^-A /-D /' | while IFS= read -r rule; do
-                [ -n "$rule" ] && "$family" -w -t nat $rule >/dev/null 2>&1
+        # Читаем через -nL --line-numbers (а не -S), чтобы отсутствие ndmmark
+        # на отдельных прошивках не вызывало тихий пропуск очистки DNS-редиректа.
+        if _cf_hs=$("$family" -w -t nat -nL _NDM_HOTSPOT_DNSREDIR --line-numbers 2>/dev/null); then
+            printf '%s\n' "$_cf_hs" | awk -v t="/* $comment_tag */" 'index($0, t) {print $1}' | sort -rn | while IFS= read -r _cf_hs_n; do
+                [ -n "$_cf_hs_n" ] && "$family" -w -t nat -D _NDM_HOTSPOT_DNSREDIR "$_cf_hs_n" >/dev/null 2>&1 || :
             done
         fi
     done
@@ -4181,9 +4211,32 @@ EOF
 
     for family in iptables ip6tables; do
         for chain in nat mangle; do
-            clean_run "$family" "$chain" "$name_chain" || _cf_failed=1
+            clean_run "$family" "$chain" "$name_chain" || _cf_clean_failed=1
         done
     done
+
+    # Если очистка таблиц не удалась, прокси остаётся работать: возвращаем
+    # резервную копию хука, освобождаем lock и при живом ядре восстанавливаем
+    # правила через _apply_startup_hook (снимает ks.hold на время запуска и
+    # возвращает маркер при неудаче).
+    if [ "$_cf_clean_failed" -ne 0 ]; then
+        if [ -n "$_cf_hook_bak" ] && [ -f "$_cf_hook_bak" ]; then
+            if cp "$_cf_hook_bak" "$file_netfilter_hook" 2>/dev/null; then
+                chmod 700 "$file_netfilter_hook" 2>/dev/null || :
+            fi
+            rm -f "$_cf_hook_bak" 2>/dev/null
+        fi
+        if [ "$_cf_nf_rc" -ne 2 ]; then
+            _release_nf_lock || :
+        fi
+        if [ -s "$file_netfilter_hook" ] && proxy_status; then
+            _apply_startup_hook >/dev/null 2>&1 ||
+                log_router "err" "Не удалось восстановить правила после неудачной очистки"
+        fi
+        return 1
+    fi
+    [ -n "$_cf_hook_bak" ] && rm -f "$_cf_hook_bak" 2>/dev/null
+    [ "$_cf_hook_failed" -ne 0 ] && _cf_failed=1
 
     # Kill-switch сносится вместе с прокси-правилами (stop, ветка «не-proxy»,
     # emergency_clear): снимаем state-файл хука, чтобы netfilter-хук снова
@@ -4204,7 +4257,7 @@ EOF
 
     # Очистка и удаление списков ipset
     if command -v ipset >/dev/null 2>&1; then
-        # Один "ipset list -n" вместо flush+destroy для каждого из 9 наборов;
+        # Один "ipset list -n" вместо flush+destroy для каждого набора;
         # если list -n не поддерживается — прежний цикл по всем наборам.
         _cf_list_ok=0
         if _cf_sets=$(ipset list -n 2>/dev/null); then
@@ -5282,7 +5335,7 @@ case "$1" in
                 _cmd_rc=1
             fi
         fi
-        if [ "$keep_killswitch" = "on" ]; then
+        if [ "$keep_killswitch" = "on" ] && [ -f "$xkeen_rundir/ks.hold" ]; then
             log_router "warn" "Перезапуск не завершён: Kill-switch остаётся включённым до успешного start или явного stop"
             printf '%b\n' "  ${yellow}Kill-switch${reset} остаётся включённым: трафик политики заблокирован."
             printf '%b\n' "  Снять блокировку: ${green}xkeen -stop${reset} (остановить) или повторить ${green}xkeen -restart${reset}"
