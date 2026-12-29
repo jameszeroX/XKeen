@@ -4698,11 +4698,12 @@ emergency_clear() {
         keep_killswitch="on"
         clean_firewall
         keep_killswitch="$_ec_prev_keep"
-        enable_killswitch
+        enable_killswitch && _ec_hold=1
     else
         clean_firewall
         enable_killswitch
     fi
+    if [ "$_ec_hold" -eq 1 ]; then _run_user_hook on_killswitch emergency; fi
     if [ "$_ec_mutex_rc" -eq 0 ]; then
         _release_proxy_mutex
     fi
@@ -4837,14 +4838,15 @@ _activate_proxy_rules() {
     return 0
 }
 
-# Пользовательские хуки из xkeen.json (xkeen.hooks.post_start / post_stop).
-# Выполняются в фоне после снятия mutex, не тормозя старт/остановку XKeen.
+# Пользовательские хуки из xkeen.json (xkeen.hooks).
+# Выполняются в фоне без ожидания завершения, не тормозя старт/остановку XKeen.
 _run_user_hook() {
     local event="$1" path=""
+    case "${_xkeen_json_cache:-}" in *hooks*|*"\u"*) ;; *) return 0 ;; esac
     [ -f "$xkeen_config" ] || return 0
     path=$(_xkeen_cached_json | jq -r --arg ev "$event" '
         if type == "object" and (.xkeen | type == "object") and (.xkeen.hooks | type == "object") then
-            .xkeen.hooks[$ev] // ""
+            .xkeen.hooks[$ev] | if type == "string" and (explode | all(.[]; . >= 32 and . != 127)) then . else "" end
         else "" end
     ' 2>/dev/null) || return 0
     case "$path" in
@@ -4859,7 +4861,10 @@ _run_user_hook() {
         log_router "warn" "Хук $event пропущен (владелец не root): $path"
         return 0
     fi
-    ( XKEEN_EVENT="$event" XKEEN_CORE="$name_client" XKEEN_MODE="${mode_proxy:-}" "$path" "$event" >/dev/null 2>&1 & )
+    (
+        XKEEN_EVENT="$event" XKEEN_REASON="${2:-}" XKEEN_CORE="$name_client" \
+            XKEEN_MODE="${mode_proxy:-}" "$path" "$event" </dev/null >/dev/null 2>&1 &
+    )
     return 0
 }
 
@@ -5078,6 +5083,7 @@ proxy_start() {
                         rm -f "$xkeen_rundir/ready"
                         log_warning_terminal "Не удалось записать netfilter-хук"
                         _release_coldstart_guard
+                        _run_user_hook on_failure hook_write
                         if [ "$_ps_mutex_rc" -eq 0 ]; then
                             _release_proxy_mutex
                             trap - INT TERM HUP EXIT
@@ -5106,6 +5112,7 @@ proxy_start() {
                                 echo -e "  ${green}Выполняется очистка${reset} правил прозрачного проксирования"
                                 log_router "err" "Ядро $core_title аварийно завершилось после запуска"
                                 emergency_clear
+                                _run_user_hook on_failure core_exit
                                 if [ "$killswitch" = "on" ]; then
                                     if [ -f "$xkeen_rundir/ks.hold" ]; then
                                         echo -e "  ${red}Kill-switch активен${reset}: трафик политик XKeen заблокирован до явного ${yellow}stop${reset}/${yellow}start${reset}"
@@ -5128,6 +5135,7 @@ proxy_start() {
                             log_router "err" "Ядро $core_title аварийно завершилось после запуска"
                             # keep_killswitch="on": цепочка и ks.hold сохраняются
                             emergency_clear
+                            _run_user_hook on_failure core_exit
                             if [ "$_ps_mutex_rc" -eq 0 ]; then
                                 _release_proxy_mutex
                                 trap - INT TERM HUP EXIT
@@ -5162,7 +5170,11 @@ proxy_start() {
                         _release_proxy_mutex
                         trap - INT TERM HUP EXIT
                     fi
-                    [ "$_hook_failed" -eq 0 ] && _run_user_hook post_start
+                    if [ "$_hook_failed" -eq 0 ]; then
+                        _run_user_hook post_start
+                    else
+                        _run_user_hook on_failure firewall
+                    fi
                     return "$_hook_failed"
                 fi
                 attempt=$((attempt + 1))
@@ -5170,6 +5182,7 @@ proxy_start() {
             echo -e "  ${red}Не удалось запустить${reset} ${yellow}XKeen${reset}"
             # Порядок fail-closed: DROP — до снятия перехвата (см. emergency_clear).
             emergency_clear
+            _run_user_hook on_failure start_attempts
             log_warning_terminal "Не удалось запустить ${yellow}XKeen${reset}"
             if [ "$_ps_mutex_rc" -eq 0 ]; then
                 _release_proxy_mutex
