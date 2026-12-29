@@ -101,12 +101,15 @@ sb_check_xray_version() {
 # объектов с name). При любом сбое конфиг восстанавливается из бэкапа, так что
 # ошибка текстовой хирургии не оставит битый файл.
 sb_write_setting() {
-    local key raw val new tmp bak struct_ok rc
-    key="$1"; raw="$2"
+    local key raw val is_str new tmp bak struct_ok rc
+    key="$1"; raw="$2"; is_str=0
     case "$raw" in
         true|false)   val="$raw" ;;
-        ''|*[!0-9]*)  val="\"$raw\"" ;;   # строка -> в кавычки
-        *)            val="$raw" ;;       # число как есть
+        ''|*[!0-9]*)  is_str=1 ;;
+        *)
+            val=${raw#"${raw%%[!0]*}"}
+            val=${val:-0}
+            ;;
     esac
 
     command -v jq >/dev/null 2>&1 || { echo "  jq не найден — настройку не записать"; return 1; }
@@ -116,8 +119,13 @@ sb_write_setting() {
 
     # jq без -c: блок пишется в файл человекочитаемым, по ключу на строку —
     # выравнивание по месту вставки делает сама jc_set_path.
-    new=$(strip_json_comments "$xkeen_config" \
-        | jq --arg k "$key" --argjson v "$val" '(.xkeen.xray.speed_balancer // {}) | .[$k] = $v' 2>/dev/null)
+    if [ "$is_str" -eq 1 ]; then
+        new=$(strip_json_comments "$xkeen_config" \
+            | jq --arg k "$key" --arg v "$raw" '(.xkeen.xray.speed_balancer // {}) | .[$k] = $v' 2>/dev/null)
+    else
+        new=$(strip_json_comments "$xkeen_config" \
+            | jq --arg k "$key" --argjson v "$val" '(.xkeen.xray.speed_balancer // {}) | .[$k] = $v' 2>/dev/null)
+    fi
     [ -n "$new" ] || { echo "  Не удалось разобрать xkeen.json — настройку не записать"; return 1; }
 
     bak="$xkeen_config.bak"
@@ -157,7 +165,11 @@ sb_write_setting() {
     # них упал бы, ложно забраковав корректный результат.
     if { [ "$rc" = 0 ] || [ "$rc" = 1 ]; } && strip_json_comments "$tmp" | jq -e . >/dev/null 2>&1 \
        && strip_json_comments "$tmp" | jq -e "$struct_ok" >/dev/null 2>&1 \
-       && strip_json_comments "$tmp" | jq -e --arg k "$key" --argjson v "$val" '.xkeen.xray.speed_balancer[$k] == $v' >/dev/null 2>&1 \
+       && { if [ "$is_str" -eq 1 ]; then
+                strip_json_comments "$tmp" | jq -e --arg k "$key" --arg v "$raw" '.xkeen.xray.speed_balancer[$k] == $v' >/dev/null 2>&1
+            else
+                strip_json_comments "$tmp" | jq -e --arg k "$key" --argjson v "$val" '.xkeen.xray.speed_balancer[$k] == $v' >/dev/null 2>&1
+            fi; } \
        && chmod 600 "$tmp" && mv "$tmp" "$xkeen_config"; then
         return 0
     fi
