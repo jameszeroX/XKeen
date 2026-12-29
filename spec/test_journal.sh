@@ -41,13 +41,23 @@ case "$(ls -ldn "$file")" in
 esac
 mv "$file" "$work/saved"
 ln -s "$work/missing" "$file"
-emit err private
+emit err symlink_fallback
 [ ! -e "$work/missing" ]
+grep -q 'err -t XKeen symlink_fallback' "$work/sys"
+# Existing 0755 root-owned directory must be tightened to 0700 and written to
+d755=$work/log755
+mkdir -m 755 "$d755"
+_xkeen_journal "$cfg" "$d755" XKeen err dir_755_ok
+grep -Fq '[err] [XKeen] dir_755_ok' "$d755/service.log"
+case "$(ls -ldn "$d755")" in
+    'drwx------ '*) ;;
+    *) exit 1 ;;
+esac
 echo '{"xkeen":{"logging":{"mode":"bogus"}}}' > "$cfg"
 emit err fallback_bogus
 echo '{"xkeen":' > "$cfg"
 emit err fallback_broken
-[ "$(wc -l < "$work/sys")" -eq 3 ]
+[ "$(wc -l < "$work/sys")" -eq 4 ]
 grep -q 'err -t XKeen fallback_bogus' "$work/sys"
 grep -q 'err -t XKeen fallback_broken' "$work/sys"
-echo "OK: syslog, off, JSONC, filtering, tag, newlines, stale lock, rotation, permissions, symlink, invalid input fallback"
+echo "OK: syslog, off, JSONC, filtering, tag, newlines, stale lock, rotation, permissions, 0755 dir, symlink, invalid input fallback"
