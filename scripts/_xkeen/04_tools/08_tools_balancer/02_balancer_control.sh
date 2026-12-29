@@ -590,7 +590,7 @@ sb_syslog() {
         [ -r "$module" ] || return 0
         . "$module"
     fi
-    _xkeen_journal "$xkeen_config" /opt/var/log/xkeen XKeen notice "$1"
+    _xkeen_journal "$xkeen_config" "${log_dir:-/opt/var/log}/xkeen" XKeen notice "$1"
 }
 
 # Циклическое переключение на следующую (next) или предыдущую (prev) ноду.
