@@ -142,19 +142,16 @@ _xkeen_journal() {
         else
             opts=$(awk '{s="";i=1;n=length($0);q=0;e=0;while(i<=n){c=substr($0,i,1);if(b){if(c=="*"&&substr($0,i+1,1)=="/"){b=0;i+=2}else i++;continue}if(q){s=s c;if(e)e=0;else if(c=="\\")e=1;else if(c=="\"")q=0;i++;continue}if(c=="\""){q=1;s=s c;i++;continue}if(c=="/"&&substr($0,i+1,1)=="*"){b=1;i+=2;continue}if(c=="/"&&substr($0,i+1,1)=="/")break;s=s c;i++}print s}' "$config" | jq -ser '
                 if length != 1 then error("cfg") else .[0].xkeen end |
-                if . == null or (has("logging") | not) then {} else .logging end |
-                if type != "object" then error("log") else . end |
-                (if has("mode") then .mode else "syslog" end) as $m |
-                (if has("level") then .level else "notice" end) as $l |
-                (if has("max_kb") then .max_kb else 1024 end) as $k |
-                if ($m=="file" or $m=="off" or $m=="syslog") and ($l=="notice" or $l=="warn" or $l=="err") and ($k|type=="number" and .>=1 and .<=10240 and floor==.)
-                then "\($m) \($l) \($k)" else error("log") end
-            ' 2>/dev/null) || { _xk_j_key=""; _xk_j_opts=""; return 0; }
+                if type != "object" or (has("logging") | not) or (.logging | type != "object") then {} else .logging end |
+                (.mode as $m | if ($m=="file" or $m=="off" or $m=="syslog") then $m else "syslog" end) as $mode |
+                (.level as $l | if ($l=="notice" or $l=="warn" or $l=="err") then $l else "notice" end) as $level |
+                (.max_kb as $k | if ($k|type=="number" and .>=1 and .<=10240 and floor==.) then $k else 1024 end) as $max_kb |
+                "\($mode) \($level) \($max_kb)"
+            ' 2>/dev/null) || opts="syslog notice 1024"
             _xk_j_key="${stamp:+$config:$stamp}"
             _xk_j_opts="$opts"
         fi
     fi
-    # shellcheck disable=SC2086
     set -- $opts
     case "$2:$level" in err:err|warn:warn|warn:err|notice:*) ;; *) return 0 ;; esac
     case "$1" in
@@ -167,7 +164,7 @@ _xkeen_journal() {
             ls -ldn "$dir" | awk '$1=="drwx------" && $3==0 {ok=1} END {exit !ok}' || exit 1
             file="$dir/service.log"
             lock="$dir/.writer"
-            [ "$dir" = /opt/var/log/xkeen ] && [ -d /tmp/.xkeen ] && [ ! -L /tmp/.xkeen ] && lock=/tmp/.xkeen/journal.writer
+            [ "$dir" = "${log_dir:-/opt/var/log}/xkeen" ] && [ -d /tmp/.xkeen ] && [ ! -L /tmp/.xkeen ] && lock=/tmp/.xkeen/journal.writer
             attempt=0
             while ! mkdir "$lock" 2>/dev/null; do
                 attempt=$((attempt + 1))
@@ -196,7 +193,7 @@ _xkeen_journal() {
 
 # Функция журналирования
 log_router() {
-    _xkeen_journal /opt/etc/xkeen/xkeen.json /opt/var/log/xkeen "$name_app" "$1" "$2"
+    _xkeen_journal "$xkeen_config" "$log_dir/xkeen" "$name_app" "$1" "$2"
 }
 
 # Сообщения начинаются с пустой строки и не заканчиваются ею. Если выводилось
@@ -904,20 +901,6 @@ validate_xkeen_json() {
   Файл '${yellow}xkeen.json${reset}' имеет неверную структуру
   Запуск прокси невозможен
 "
-    fi
-
-    jq_log_check='
-      if has("xkeen") and (.xkeen | type == "object") and (.xkeen | has("logging")) then
-        .xkeen.logging | type == "object" and
-        ((has("mode") | not) or (.mode == "syslog" or .mode == "file" or .mode == "off")) and
-        ((has("level") | not) or (.level == "notice" or .level == "warn" or .level == "err")) and
-        ((has("max_kb") | not) or (.max_kb | type == "number" and . >= 1 and . <= 10240 and floor == .))
-      else
-        true
-      end
-    '
-    if ! _xkeen_cached_json | jq -e "$jq_log_check" >/dev/null 2>&1; then
-        log_warning_terminal "Секция xkeen.logging в xkeen.json содержит неверные значения (ожидаются mode: syslog|file|off, level: notice|warn|err, max_kb: 1..10240); сообщения журнала службы будут пропускаться"
     fi
 
     return 0
@@ -2731,6 +2714,8 @@ EOL
     inject_var rci_token "$rci_token"
     inject_var ru_exclude_ipv4 "$ru_exclude_ipv4"
     inject_var ru_exclude_ipv6 "$ru_exclude_ipv6"
+    inject_var log_dir "$log_dir"
+    inject_var xkeen_config "$xkeen_config"
     # GOMEMLIMIT для respawn mihomo внутри хука (вычислен при генерации)
     apply_gomemlimit
     inject_var gomemlimit_value "$gomemlimit_value"
@@ -2748,7 +2733,7 @@ restart_script() {
 }
 
 log_router() {
-    _xkeen_journal /opt/etc/xkeen/xkeen.json /opt/var/log/xkeen "$name_app" "$1" "$2"
+    _xkeen_journal "$xkeen_config" "$log_dir/xkeen" "$name_app" "$1" "$2"
 }
 
 # Дубль функции: см. также top-level копию в 04_register_init.sh и

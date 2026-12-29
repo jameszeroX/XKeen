@@ -44,8 +44,10 @@ ln -s "$work/missing" "$file"
 emit err private
 [ ! -e "$work/missing" ]
 echo '{"xkeen":{"logging":{"mode":"bogus"}}}' > "$cfg"
-emit err private
+emit err fallback_bogus
 echo '{"xkeen":' > "$cfg"
-emit err private
-[ "$(wc -l < "$work/sys")" -eq 1 ]
-echo "OK: syslog, off, JSONC, filtering, tag, newlines, stale lock, rotation, permissions, symlink, invalid input"
+emit err fallback_broken
+[ "$(wc -l < "$work/sys")" -eq 3 ]
+grep -q 'err -t XKeen fallback_bogus' "$work/sys"
+grep -q 'err -t XKeen fallback_broken' "$work/sys"
+echo "OK: syslog, off, JSONC, filtering, tag, newlines, stale lock, rotation, permissions, symlink, invalid input fallback"
