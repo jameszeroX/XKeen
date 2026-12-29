@@ -33,6 +33,33 @@ diagnostic_process_stats() {
     printf 'Лимит файловых дескрипторов: %s\n' "${limit:-недоступен}"
 }
 
+# Фильтруем ответ RCI по тем же именам, что использует S05xkeen.
+diagnostic_policies() {
+    local config="${_xkeen_json_clean:-}" policies
+    if [ -z "$config" ]; then
+        [ ! -f "${xkeen_config:-}" ] || return 1
+        config='{}'
+    fi
+    policies=$(curl_api "127.0.0.1:79/rci/show/ip/policy") || return 1
+    printf '%s\n%s\n' "$config" "$policies" | jq -sc '
+        def name($default):
+            def trim_left: if .[0] == 32 or (.[0] >= 9 and .[0] <= 13)
+                           then .[1:] | trim_left else . end;
+            if type == "string" then explode | trim_left | reverse | trim_left | reverse else [] end
+            | if length == 0 or any(.[]; . < 32 or . == 124 or . == 127)
+              then $default else implode | ascii_downcase end;
+        if length != 2 or (.[0]|type) != "object" or
+           ((.[1]|type) as $t | ($t != "array" and $t != "object"))
+        then error("invalid configuration or RCI response") else . end
+        | (.[0].xkeen // {}) as $x
+        | ($x.policy_name | name("xkeen")) as $main
+        | ($x.policy_full_name | name("xkeen_full")) as $full
+        | (if $main == $full then ["xkeen","xkeen_full"] else [$main,$full] end
+           + [$x.policy[]? | .name? | strings | ascii_downcase]) as $names
+        | [.[1][] | objects | select((.description? | strings | ascii_downcase) as $d
+              | $names | index($d) != null)]' 2>/dev/null
+}
+
 diagnostic() {
     # Установка пути к файлу diagnostic
     diagnostic="/opt/diagnostic.txt"
@@ -233,7 +260,7 @@ diagnostic() {
     fi
 
     curl_api "127.0.0.1:79/rci/ip/http/ssl" | jq -r '.port' | log_block "Проверка использования SSL порта"
-    mask_ips "$(curl_api "127.0.0.1:79/rci/show/ip/policy" | jq -r '.[] | select((.description // "" | ascii_downcase) == "xkeen")')" | log_block "Данные о политике доступа"
+    mask_ips "$(diagnostic_policies | jq '.[]')" | log_block "Данные о политике доступа"
 
     mask_ips "$(ip rule show)" | log_block "Результат команды ip rule show"
     mask_ips "$(ip route show table main)" | log_block "Результат команды ip route show table main"
