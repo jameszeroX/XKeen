@@ -16,7 +16,7 @@ XKeen использует DSCP-значения из диапазона `0-63`.
 
 Примените следующий твик реестра:
 
-```
+```ini
 Windows Registry Editor Version 5.00
 
 [HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Tcpip\QoS]
@@ -68,6 +68,7 @@ Windows Registry Editor Version 5.00
 | только `tproxy` | `TProxy` | TCP и UDP (по `network` inbound'а) → TProxy |
 | только `redirect` | `Redirect` (экспериментальный) | TCP → Redirect. UDP force-путём не обрабатывается |
 
+> [!WARNING]
 > **Режим `Redirect` экспериментальный и не рекомендован для обычного использования.** Redirect не поддерживает UDP, поэтому UDP-трафик с меткой `61` и устройств с политикой `xkeen_full` не попадает в force-путь. Это нарушает концепцию полного проксирования: часть трафика (QUIC/HTTP3, голосовые сервисы, игры, DNS по UDP и т. п.) пойдёт мимо выбранного прокси-маршрута. Для полного проксирования используйте `Hybrid` или `TProxy`.
 
 Особенности:
@@ -96,63 +97,64 @@ XKeen не использует хардкод порта и определяе�
 
 ### Примеры для Xray
 
-Примечание: примеры рассчитаны на актуальное ядро Xray-core (`"protocol": "tunnel"`, `"allowedNetwork"`). Для старого ядра замените на `"protocol": "dokodemo-door"` и `"network"`.
+> [!NOTE]
+> Примеры рассчитаны на актуальное ядро Xray-core (`"protocol": "tunnel"`, `"allowedNetwork"`). Для старого ядра замените на `"protocol": "dokodemo-door"` и `"network"`.
 
 #### Hybrid
 
 ```json
-    {
-      "port": 1191,
-      "protocol": "tunnel",
-      "settings": {
-        "allowedNetwork": "tcp",
-        "followRedirect": true
-      },
-      "tag": "force-proxy-redirect"
-    },
-    {
-      "port": 1191,
-      "protocol": "tunnel",
-      "settings": {
-        "allowedNetwork": "udp",
-        "followRedirect": true
-      },
-      "streamSettings": {
-        "sockopt": {"tproxy": "tproxy"}
-      },
-      "tag": "force-proxy-tproxy"
-    }
+{
+  "port": 1191,
+  "protocol": "tunnel",
+  "settings": {
+    "allowedNetwork": "tcp",
+    "followRedirect": true
+  },
+  "tag": "force-proxy-redirect"
+},
+{
+  "port": 1191,
+  "protocol": "tunnel",
+  "settings": {
+    "allowedNetwork": "udp",
+    "followRedirect": true
+  },
+  "streamSettings": {
+    "sockopt": { "tproxy": "tproxy" }
+  },
+  "tag": "force-proxy-tproxy"
+}
 ```
 
 ```json
-      {
-        "inboundTag": ["force-proxy-redirect","force-proxy-tproxy"],
-        "outboundTag": "vless-reality"
-      }
+{
+  "inboundTag": ["force-proxy-redirect", "force-proxy-tproxy"],
+  "outboundTag": "vless-reality"
+}
 ```
 
 #### TProxy
 
 ```json
-    {
-      "port": 1191,
-      "protocol": "tunnel",
-      "settings": {
-        "allowedNetwork": "tcp,udp",
-        "followRedirect": true
-      },
-      "streamSettings": {
-        "sockopt": {"tproxy": "tproxy"}
-      },
-      "tag": "force-proxy"
-    }
+{
+  "port": 1191,
+  "protocol": "tunnel",
+  "settings": {
+    "allowedNetwork": "tcp,udp",
+    "followRedirect": true
+  },
+  "streamSettings": {
+    "sockopt": { "tproxy": "tproxy" }
+  },
+  "tag": "force-proxy"
+}
 ```
 
 ```json
-      {
-        "inboundTag": ["force-proxy"],
-        "outboundTag": "vless-reality"
-      }
+{
+  "inboundTag": ["force-proxy"],
+  "outboundTag": "vless-reality"
+}
 ```
 
 ### Примеры для Mihomo
