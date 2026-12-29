@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-29 20:06:20 MSK)
+
+Сборка из [`d3a03de`](https://github.com/jameszeroX/XKeen/commit/d3a03deec0bcb8cedcaf162e591f9a9ae6ab7273).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/1b5fdf0a2bf9833f9ec31eee8172c9fa593d748b/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`06507a0...d3a03de`](https://github.com/jameszeroX/XKeen/compare/06507a0bdc071b765c9911d170aca7818052576d...d3a03deec0bcb8cedcaf162e591f9a9ae6ab7273).
+
+###### Коммиты
+
+- revert(killswitch): restore sleep 3, start_attempts=10 and its -uk migration ([`d3a03de`](https://github.com/jameszeroX/XKeen/commit/d3a03deec0bcb8cedcaf162e591f9a9ae6ab7273)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-29 17:50:18 MSK)
 
 Сборка из [`84782cf`](https://github.com/jameszeroX/XKeen/commit/84782cfc8dc0d0dc2a5811accc05698e3d120a2f).
