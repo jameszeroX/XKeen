@@ -10,6 +10,7 @@ backup_configs_mihomo() {
        [ ! -e "$backup_configs_dir" ] &&
        mv "$backup_tmp_dir" "$backup_configs_dir"; then
         echo -e "  Резервная копия конфигурации Mihomo создана: ${yellow}$backup_filename${reset}"
+        backups_rotate "_configs_mihomo"
     else
         rm -rf "${backup_tmp_dir:?}"
         echo -e "  ${red}Ошибка${reset} при создании резервной копии конфигураций Mihomo"
