@@ -4472,7 +4472,7 @@ enable_killswitch() {
         _ks_pre=$("$_ks_family" -w -t mangle -nL PREROUTING 2>/dev/null) || {
             log_router "err" "Cannot verify Kill-switch in $_ks_family PREROUTING"
             _ks_failed=1
-            continue
+            _ks_pre=""
         }
         printf '%s\n' "$_ks_pre" | grep -Eq "^${name_chain}_killswitch[[:space:]]" && _ks_has_jump=1
         if [ "$_ks_family" = "iptables" ]; then
@@ -4544,7 +4544,12 @@ disable_killswitch() {
     for _dk_family in iptables ip6tables; do
         if [ "$_dk_family" = "iptables" ] && [ "$iptables_supported" != "true" ]; then continue; fi
         if [ "$_dk_family" = "ip6tables" ] && [ "$ip6tables_supported" != "true" ]; then continue; fi
-        "$_dk_family" -w -t mangle -nL "$_dk_chain" >/dev/null 2>&1 || continue
+        _dk_table=$("$_dk_family" -w -t mangle -nL 2>/dev/null) || {
+            _dk_failed=1
+            log_router "err" "Не удалось прочитать mangle в $_dk_family"
+            continue
+        }
+        printf '%s\n' "$_dk_table" | grep -q "^Chain ${_dk_chain} " || continue
 
         while "$_dk_family" -w -t mangle -D PREROUTING $comment -j "$_dk_chain" >/dev/null 2>&1; do :; done
         _dk_rules=$("$_dk_family" -w -t mangle -nL PREROUTING 2>/dev/null) || {
@@ -4605,9 +4610,14 @@ emergency_clear() {
         keep_killswitch="on"
         clean_firewall
         keep_killswitch="$_ec_prev_keep"
+    elif [ "$killswitch" = "on" ]; then
+        # Частичная неудача hold (например, не записался ks.hold или одно семейство):
+        # не сносим уже поставленный DROP до повторной попытки.
+        keep_killswitch="on"
+        clean_firewall
+        keep_killswitch="$_ec_prev_keep"
+        enable_killswitch
     else
-        # hold не встал (или Kill-switch выключен): прежнее поведение -
-        # очистка, затем повторная попытка установить блокировку.
         clean_firewall
         enable_killswitch
     fi
