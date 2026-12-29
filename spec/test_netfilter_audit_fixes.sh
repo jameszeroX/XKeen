@@ -60,6 +60,39 @@ rc=$(
 )
 check "_xkeen_apply_table: retry пересобирает _deletes и проходит" "$rc:$(cat "$d/save_cnt")" "0:2"
 
+# Incomplete save output must never reach restore as a valid snapshot.
+printf '%s\n' '#!/bin/sh' 'echo "*nat"' 'exit 1' > "$d/iptables-save"
+printf '%s\n' '#!/bin/sh' 'cat > "$capture"' > "$d/iptables-restore"
+rc=$(
+    PATH="$d:$PATH"
+    export capture="$d/restore"
+    comment_tag=xkeen_rule; name_chain=xkeen; iptables_supported=true
+    table_tproxy=mangle; table_redirect=nat; mode_proxy=Hybrid; mode_proxy_full=Other
+    proxy_router=off; rules='-A PREROUTING -j xkeen'
+    _xkeen_use_divert() { return 1; }
+    log_router() { :; }
+    iptables() {
+        case "$*" in
+            '-w -t nat -nL --line-numbers')
+                printf '%s\n' 'Chain PREROUTING (policy ACCEPT)' '1 NDM ndmmark' \
+                    '2 xkeen tcp /* xkeen_rule */' 'Chain OUTPUT (policy ACCEPT)' ;;
+            '-w -t nat -S PREROUTING 2') echo '-A PREROUTING -m comment --comment xkeen_rule -j xkeen' ;;
+            '-w -t nat -nL PREROUTING') echo "$target tcp /* xkeen_rule */" ;;
+            '-w -t nat -S xkeen') printf '%s\n' '-N xkeen' '-A xkeen -j RETURN' ;;
+            *) return 1 ;;
+        esac
+    }
+    eval "$(extract_fn "$INIT_SRC" _xkeen_tagged_snapshot)"
+    eval "$(awk '/^    _xkeen_(apply_table|table_intact)\(\) \{/,/^    \}/' "$INIT_SRC")"
+    _xkeen_apply_table iptables nat rules || exit 1
+    target=RETURN
+    _xkeen_table_intact iptables nat && exit 1
+    target=xkeen
+    _xkeen_table_intact iptables nat && echo ok
+)
+check "ndmmark fallback and real jump detection" "$rc" ok
+check "restore removes previous tagged jump" "$(grep -c '^-D PREROUTING ' "$d/restore")" 1
+
 # 2. _xkeen_apply возвращает ошибку при отказе _xkeen_apply_table
 rc=$(
     iptables_supported="true"; ip6tables_supported="true"

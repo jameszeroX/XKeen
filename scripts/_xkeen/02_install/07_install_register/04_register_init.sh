@@ -2605,6 +2605,44 @@ get_mode_proxy() {
 }
 
 # Настройка брандмауэра
+# Entware may lack the formatter for Keenetic's ndmmark. -L tolerates
+# unknown matches. Use numbers only for reads, never for deletion.
+_xkeen_tagged_snapshot() {
+    local listing records kind chain number rule again
+    listing=$("$1" -w -t "$2" -nL --line-numbers) || return 1
+    records=$(printf '%s\n' "$listing" | awk -v tag="$comment_tag" '
+        $1 == "Chain" {
+            c=$2
+            if (c=="PREROUTING") pre=1
+            if (c=="OUTPUT") out=1
+            print "chain", c
+            next
+        }
+        (c=="PREROUTING" || c=="OUTPUT" || c=="_NDM_HOTSPOT_DNSREDIR") &&
+        index($0, "/* " tag " */") {
+            if ($1 !~ /^[1-9][0-9]*$/) exit 1
+            print "rule", c, $1
+        }
+        END { if (!pre || !out) exit 1 }
+    ') || return 1
+    while read -r kind chain number; do
+        case "$kind" in
+            chain) printf '%s\n' "-N $chain" ;;
+            rule)
+                rule=$("$1" -w -t "$2" -S "$chain" "$number") || return 1
+                case "$rule " in
+                    "-A $chain "*" --comment $comment_tag "*|"-A $chain "*" --comment \"$comment_tag\" "*) ;;
+                    *) return 1 ;;
+                esac
+                printf '%s\n' "$rule" ;;
+        esac
+    done <<EOF
+$records
+EOF
+    again=$("$1" -w -t "$2" -nL --line-numbers) || return 1
+    [ "$again" = "$listing" ]
+}
+
 configure_firewall() {
     # Пишем во временный файл и атомарно подменяем: иначе DHCP renew
     # посреди генерации вызывает пустой/обрезанный proxy.sh.
@@ -2728,6 +2766,14 @@ EOL
 
     # Встраиваем _xkeen_journal в proxy.sh без зависимости от /opt/sbin/.xkeen
     sed -n '/^_xkeen_journal() {$/,/^}$/p' "$0" >> "$file_netfilter_hook"
+
+    # Share the read-only compatibility path with the generated hook.
+    if ! sed -n '/^_xkeen_tagged_snapshot() {$/,/^}$/p' "$0" >> "$file_netfilter_hook" ||
+       ! grep -q '^_xkeen_tagged_snapshot() {' "$file_netfilter_hook"; then
+        rm -f "$file_netfilter_hook"
+        file_netfilter_hook="$_hook_live"
+        return 1
+    fi
 
     cat >> "$file_netfilter_hook" <<'EOL'
 
@@ -2980,7 +3026,15 @@ if proxy_status; then
         _attempt=1
         _max_attempts=3
         while :; do
-            _deletes=$($save_cmd -t "$_table" 2>/dev/null | awk \
+            local _saved
+            if ! _saved=$("$save_cmd" -t "$_table" 2>/dev/null) ||
+               ! printf '%s\n' "$_saved" | grep -qx COMMIT; then
+                _saved=$(_xkeen_tagged_snapshot "$_family" "$_table") || {
+                    log_router "err" "Cannot read $_family $_table for restore"
+                    return 1
+                }
+            fi
+            _deletes=$(printf '%s\n' "$_saved" | awk \
                 -v tag="$comment_tag" \
                 -v c1="$name_chain" \
                 -v c2="${name_chain}_out" \
@@ -3724,14 +3778,18 @@ USER_POLICIES_EOF
                 [ -n "$port_dscp_force_proxy_redirect" ] && _ti_force=1 ;;
         esac
 
-        "$_ti_bin" -w -t "$_ti_tbl" -S PREROUTING 2>/dev/null | grep -q "$comment_tag" || return 1
+        # A tagged RETURN (deny MAC) is not evidence of a working jump.
+        local _ti_pre
+        _ti_pre=$("$_ti_bin" -w -t "$_ti_tbl" -nL PREROUTING 2>/dev/null) || return 1
         if [ "$_ti_main" = 1 ]; then
+            printf '%s\n' "$_ti_pre" | grep -E "^$name_chain[[:space:]].*/\\* $comment_tag " >/dev/null || return 1
             [ "$("$_ti_bin" -w -t "$_ti_tbl" -S "$name_chain" 2>/dev/null | wc -l)" -gt 1 ] || return 1
             if [ "$proxy_router" = "on" ]; then
-                "$_ti_bin" -w -t "$_ti_tbl" -S OUTPUT 2>/dev/null | grep -q "$comment_tag" || return 1
+                "$_ti_bin" -w -t "$_ti_tbl" -nL OUTPUT 2>/dev/null | grep -Eq "^${name_chain}_out[[:space:]].*/\\* $comment_tag " || return 1
             fi
         fi
         if [ "$_ti_force" = 1 ]; then
+            printf '%s\n' "$_ti_pre" | grep -E "^${name_chain}_force[[:space:]].*/\\* $comment_tag " >/dev/null || return 1
             [ "$("$_ti_bin" -w -t "$_ti_tbl" -S "${name_chain}_force" 2>/dev/null | wc -l)" -gt 1 ] || return 1
         fi
         return 0
@@ -4113,6 +4171,45 @@ clean_firewall() {
     _cf_clean_failed=0
     _cf_hook_bak=""
 
+    # Read all tables before touching the live hook. A missing xtables
+    # extension can make -S print a valid prefix and then exit nonzero.
+    get_ipver_support
+    local _cf_v4_nat="" _cf_v4_mangle="" _cf_v6_nat="" _cf_v6_mangle=""
+    local _cf_snapshot _cf_supported _cf_rc
+    for family in iptables ip6tables; do
+        _cf_supported="$iptables_supported"
+        [ "$family" != ip6tables ] || _cf_supported="$ip6tables_supported"
+        for chain in nat mangle; do
+            _cf_rc=0
+            _cf_snapshot=$("$family" -w -t "$chain" -S 2>&1) || _cf_rc=$?
+            if [ "$_cf_rc" -ne 0 ]; then
+                case "$_cf_snapshot" in
+                    *ndmmark*)
+                        if _cf_snapshot=$(_xkeen_tagged_snapshot "$family" "$chain"); then
+                            _cf_rc=0
+                        else
+                            _cf_snapshot="ndmmark fallback failed"
+                        fi ;;
+                    *"-A "*|*"-N "*|*"-P "*) ;;
+                    *) [ "$_cf_supported" = true ] || continue ;;
+                esac
+            fi
+            if [ "$_cf_rc" -ne 0 ] || [ -z "$_cf_snapshot" ]; then
+                # Inactive families can lack the binary/table entirely.
+                [ "$_cf_supported" != true ] && [ -z "$_cf_snapshot" ] && continue
+                log_router "err" "clean_firewall: $family -t $chain -S failed (rc=$_cf_rc)"
+                [ "$_cf_nf_rc" -eq 2 ] || _release_nf_lock
+                return 1
+            fi
+            case "$family:$chain" in
+                iptables:nat) _cf_v4_nat="$_cf_snapshot" ;;
+                iptables:mangle) _cf_v4_mangle="$_cf_snapshot" ;;
+                ip6tables:nat) _cf_v6_nat="$_cf_snapshot" ;;
+                ip6tables:mangle) _cf_v6_mangle="$_cf_snapshot" ;;
+            esac
+        done
+    done
+
     # Атомарно гасим хук, предварительно сохранив резервную копию вне netfilter.d
     # (с правами 600, чтобы NDM не мог её запустить) на случай отказа clean_run.
     if [ -f "$file_netfilter_hook" ] || [ -e "$file_netfilter_hook" ]; then
@@ -4136,20 +4233,6 @@ clean_firewall() {
         fi
     fi
 
-    get_ipver_support
-
-    for family in iptables ip6tables; do
-        [ "$family" = "iptables" ] && [ "$iptables_supported" != "true" ] && continue
-        [ "$family" = "ip6tables" ] && [ "$ip6tables_supported" != "true" ] && continue
-
-        # Читаем через -nL --line-numbers (а не -S), чтобы отсутствие ndmmark
-        # на отдельных прошивках не вызывало тихий пропуск очистки DNS-редиректа.
-        if _cf_hs=$("$family" -w -t nat -nL _NDM_HOTSPOT_DNSREDIR --line-numbers 2>/dev/null); then
-            printf '%s\n' "$_cf_hs" | awk -v t="/* $comment_tag */" 'index($0, t) {print $1}' | sort -rn | while IFS= read -r _cf_hs_n; do
-                [ -n "$_cf_hs_n" ] && "$family" -w -t nat -D _NDM_HOTSPOT_DNSREDIR "$_cf_hs_n" >/dev/null 2>&1 || :
-            done
-        fi
-    done
 
     # Раньше на каждую пару (семейство, таблица) выполнялось ~7 запусков
     # iptables (2x -S, 5x -nL) и по конвейеру grep|cat|sed на каждый -S.
@@ -4177,14 +4260,14 @@ clean_firewall() {
         table="$2"
         name_chain="$3"
 
-        _cr_dump=$("$family" -w -t "$table" -S 2>/dev/null)
+        local _cr_dump="$4" _cr_dump_nl
         [ -n "$_cr_dump" ] || return 0
         _cr_dump_nl="
 $_cr_dump
 "
 
-        # Правила-ссылки в PREROUTING и OUTPUT (в порядке дампа: PREROUTING, затем OUTPUT)
-        _cr_rules=$(printf '%s\n' "$_cr_dump" | grep -E -- '^-A (PREROUTING|OUTPUT) ' | grep -E -- "$comment_tag" \
+        # Use the same validated snapshot for hotspot redirects.
+        _cr_rules=$(printf '%s\n' "$_cr_dump" | grep -E -- '^-A (PREROUTING|OUTPUT|_NDM_HOTSPOT_DNSREDIR) ' | grep -E -- "$comment_tag( |$)" \
             | { if [ "$keep_killswitch" = "on" ]; then grep -v -- "-j ${name_chain}_killswitch"; else cat; fi; } \
             | sed 's/^-A /-D /')
         while IFS= read -r rule; do
@@ -4209,11 +4292,10 @@ EOF
         return "$_cr_failed"
     }
 
-    for family in iptables ip6tables; do
-        for chain in nat mangle; do
-            clean_run "$family" "$chain" "$name_chain" || _cf_clean_failed=1
-        done
-    done
+    clean_run iptables nat "$name_chain" "$_cf_v4_nat" || _cf_clean_failed=1
+    clean_run iptables mangle "$name_chain" "$_cf_v4_mangle" || _cf_clean_failed=1
+    clean_run ip6tables nat "$name_chain" "$_cf_v6_nat" || _cf_clean_failed=1
+    clean_run ip6tables mangle "$name_chain" "$_cf_v6_mangle" || _cf_clean_failed=1
 
     # Если очистка таблиц не удалась, прокси остаётся работать: возвращаем
     # резервную копию хука, освобождаем lock и при живом ядре восстанавливаем
