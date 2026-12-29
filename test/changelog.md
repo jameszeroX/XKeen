@@ -1,5 +1,24 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-29 10:56:59 MSK)
+
+Сборка из [`9cc769d`](https://github.com/jameszeroX/XKeen/commit/9cc769d9e96a997c7ff5e4b35b35ff678e48e4c4).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/05210bf31e934b9f8b49bb13e02fa7e479e7e5a1/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`a3a7c25...9cc769d`](https://github.com/jameszeroX/XKeen/compare/a3a7c25f6a0c4086ce8c6d12927ed0d2c929a5f9...9cc769d9e96a997c7ff5e4b35b35ff678e48e4c4).
+
+###### Коммиты
+
+- feat(logging): add local rotating journal and opt-out for XKeen service logs ([`045ca4d`](https://github.com/jameszeroX/XKeen/commit/045ca4d1dffe354a46e805805224d571e7a66661)) — rangerxxyy
+- feat(logging): cache config, add lock retry, tags and xkeen.json validation ([`c828928`](https://github.com/jameszeroX/XKeen/commit/c82892840ba7d3ad850cea572c4ed0a4fda3989f)) — rangerxxyy
+- fix(update): preserve persistent service.log in log_dir/xkeen during update ([`5d89a79`](https://github.com/jameszeroX/XKeen/commit/5d89a799b309cbbe6dd1c3ebc9093e2371657b1b)) — rangerxxyy
+- refactor(logging): inline compact _xkeen_journal into S05xkeen and proxy.sh without .xkeen import ([`648627c`](https://github.com/jameszeroX/XKeen/commit/648627c008753c5236a7f3259e068c87bd4fec52)) — rangerxxyy
+- refactor(logging): reuse log_dir/xkeen_config, fallback invalid values to defaults, drop SC2086 comment ([`49035ac`](https://github.com/jameszeroX/XKeen/commit/49035ac65d2642475f1d70898c061347b20e9f51)) — rangerxxyy
+- refactor(logging): replace hardcoded log dir in 02_balancer_control.sh ([`9cc769d`](https://github.com/jameszeroX/XKeen/commit/9cc769d9e96a997c7ff5e4b35b35ff678e48e4c4)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-28 15:57:58 MSK)
 
 Сборка из [`d266c4f`](https://github.com/jameszeroX/XKeen/commit/d266c4f0f725fde5befd98106858bcf2f8053254).
