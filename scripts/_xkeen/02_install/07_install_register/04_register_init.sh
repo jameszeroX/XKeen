@@ -5148,6 +5148,16 @@ wait_for_ready() {
     return 0
 }
 
+# Возвращает 0 если в xkeen.json явно задано "xkeen.keep_geoipset": false, иначе 1.
+_keep_geoipset_flag() {
+    [ -f "$xkeen_config" ] || { printf '1'; return 0; }
+    _xkeen_cached_json | jq -r '
+        if type == "object" and (.xkeen | type == "object") and (.xkeen.keep_geoipset == false) then
+            "0"
+        else "1" end
+    ' 2>/dev/null || printf '1'
+}
+
 # Остановка прокси-клиента
 proxy_stop() {
     _acquire_proxy_mutex
@@ -5169,9 +5179,10 @@ proxy_stop() {
     if [ "$_pstop_mutex_rc" -eq 0 ]; then
         trap '_release_proxy_mutex; trap - INT TERM HUP EXIT' INT TERM HUP EXIT
     fi
+    _ps_keep_geo=$(_keep_geoipset_flag)
     if ! proxy_status; then
         echo -e "  ${yellow}XKeen${reset} ${red}не запущен${reset}"
-        if ! _cf_keep_geo=1 clean_firewall; then
+        if ! _cf_keep_geo="$_ps_keep_geo" clean_firewall; then
             log_warning_terminal "Не удалось очистить правила firewall; состояние остановки не изменено"
             if [ "$_pstop_mutex_rc" -eq 0 ]; then
                 _release_proxy_mutex
@@ -5186,7 +5197,7 @@ proxy_stop() {
         attempt=1
         _stop_cleanup_done=0
         while [ "$attempt" -le "$start_attempts" ]; do
-            if ! _cf_keep_geo=1 clean_firewall; then
+            if ! _cf_keep_geo="$_ps_keep_geo" clean_firewall; then
                 log_warning_terminal "Не удалось очистить правила firewall; работающий прокси оставлен без изменений"
                 if [ "$_pstop_mutex_rc" -eq 0 ]; then
                     _release_proxy_mutex
