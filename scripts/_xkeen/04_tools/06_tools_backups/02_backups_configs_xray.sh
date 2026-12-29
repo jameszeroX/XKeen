@@ -10,6 +10,7 @@ backup_configs_xray() {
        [ ! -e "$backup_configs_dir" ] &&
        mv "$backup_tmp_dir" "$backup_configs_dir"; then
         echo -e "  Резервная копия конфигурации Xray создана: ${yellow}$backup_filename${reset}"
+        backups_rotate "_configs_xray"
     else
         rm -rf "${backup_tmp_dir:?}"
         echo -e "  ${red}Ошибка${reset} при создании резервной копии конфигураций Xray"

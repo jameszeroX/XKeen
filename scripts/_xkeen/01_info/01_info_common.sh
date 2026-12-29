@@ -558,6 +558,42 @@ backups_dir_warn_flush() {
 }
 backups_dir_settings
 
+# Лимит хранения резервных копий (.xkeen.backups.max_count в xkeen.json).
+# Возвращает целое число >= 1 или пустую строку (без ограничения).
+backups_max_count() {
+    [ -f "$xkeen_config" ] || return 0
+    strip_json_comments "$xkeen_config" | jq -r '
+        if type == "object" and (.xkeen | type == "object") and (.xkeen.backups | type == "object") then
+            .xkeen.backups.max_count | if (type == "number" and . >= 1 and floor == .) then tostring else empty end
+        else empty end
+    ' 2>/dev/null
+}
+
+# Удаляет старые резервные копии в $backups_dir с указанным суффиксом,
+# оставляя не более max_count самых свежих (по mtime).
+backups_rotate() {
+    local suffix="$1" max="" count=0 entry="" list="" d="" ts=""
+    [ -n "$suffix" ] && [ -n "${backups_dir:-}" ] && [ -d "$backups_dir" ] || return 0
+    max=$(backups_max_count)
+    case "$max" in ''|0|*[!0-9]*) return 0 ;; esac
+    list=$(find "$backups_dir" -maxdepth 1 -mindepth 1 -type d -name "*$suffix" 2>/dev/null | while IFS= read -r d; do
+        [ ! -L "$d" ] || continue
+        ts=$(stat -t "$d" 2>/dev/null | awk '{print $(NF-2)}')
+        printf '%s\t%s\n' "${ts:-0}" "$d"
+    done | sort -rn | cut -f2-)
+    [ -n "$list" ] || return 0
+    while IFS= read -r entry; do
+        [ -n "$entry" ] && [ -d "$entry" ] && [ ! -L "$entry" ] || continue
+        count=$((count + 1))
+        if [ "$count" -gt "$max" ]; then
+            rm -rf "${entry:?}" 2>/dev/null || :
+        fi
+    done <<EOF
+$list
+EOF
+    return 0
+}
+
 # Функция извлечения rci-токена
 get_rci_token() {
     rci_token=""
