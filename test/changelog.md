@@ -1,5 +1,22 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-29 11:54:02 MSK)
+
+Сборка из [`2113ad5`](https://github.com/jameszeroX/XKeen/commit/2113ad586603cbb6752f2cf16d429805057480fc).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/343f0c51da0b9523a1f15c732089176c6f4e19c2/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`a302de3...2113ad5`](https://github.com/jameszeroX/XKeen/compare/a302de330bd71cc8f0a612d3661684ce03585117...2113ad586603cbb6752f2cf16d429805057480fc).
+
+###### Коммиты
+
+- fix(killswitch): verify numeric jump listings and require persisted hold ([`6a3f1af`](https://github.com/jameszeroX/XKeen/commit/6a3f1afd8412373b48f3c3f95fdf5b30c250c3d5)) — rangerxxyy
+- fix(killswitch): delimit chain variable in jump check (SC1087) ([`c7264e0`](https://github.com/jameszeroX/XKeen/commit/c7264e0b4ff394d8e037e22ca813c041d7e93542)) — rangerxxyy
+- fix(killswitch): write ks.hold atomically via temp file ([`e557b14`](https://github.com/jameszeroX/XKeen/commit/e557b14cf370d20bc34be395d4a0c728d3ae7439)) — rangerxxyy
+- fix(killswitch): keep installing DROP on PREROUTING read error, fail on mangle read error in disable, preserve DROP in emergency_clear ([`2113ad5`](https://github.com/jameszeroX/XKeen/commit/2113ad586603cbb6752f2cf16d429805057480fc)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-29 11:52:14 MSK)
 
 Сборка из [`a15d188`](https://github.com/jameszeroX/XKeen/commit/a15d188efc29039821fb866167c49f3089e7871a).
