@@ -104,20 +104,12 @@ _journal_read_opts() {
     fi
     _xkeen_journal_cache_opts=$(_journal_strip "$config" | jq -ser '
         if length != 1 then error("invalid config") else .[0].xkeen end |
-        if . == null or (has("logging") | not) then {} else .logging end |
-        if type != "object" then error("invalid logging") else . end |
-        (if has("mode") then .mode else "syslog" end) as $m |
-        (if has("level") then .level else "notice" end) as $l |
-        (if has("max_kb") then .max_kb else 1024 end) as $k |
-        if ($m=="file" or $m=="off" or $m=="syslog") and
-           ($l=="notice" or $l=="warn" or $l=="err") and
-           ($k|type=="number" and .>=1 and .<=10240 and floor==.)
-        then "\($m) \($l) \($k)" else error("invalid logging") end
-    ' 2>/dev/null) || {
-        _xkeen_journal_cache_key=""
-        _xkeen_journal_cache_opts=""
-        return 1
-    }
+        if type != "object" or (has("logging") | not) or (.logging | type != "object") then {} else .logging end |
+        (.mode as $m | if ($m=="file" or $m=="off" or $m=="syslog") then $m else "syslog" end) as $mode |
+        (.level as $l | if ($l=="notice" or $l=="warn" or $l=="err") then $l else "notice" end) as $level |
+        (.max_kb as $k | if ($k|type=="number" and .>=1 and .<=10240 and floor==.) then $k else 1024 end) as $max_kb |
+        "\($mode) \($level) \($max_kb)"
+    ' 2>/dev/null) || _xkeen_journal_cache_opts="syslog notice 1024"
     _xkeen_journal_cache_key="${stamp:+$config:$stamp}"
     return 0
 }
