@@ -55,7 +55,9 @@ _journal_write() (
     [ ! -L "$dir" ] || exit 1
     [ -d "$dir" ] || mkdir -m 700 "$dir" || exit 1
     meta=$(ls -ldn "$dir") || exit 1
-    printf '%s\n' "$meta" | awk '$1=="drwx------" && $3==0 {ok=1} END {exit !ok}' || exit 1
+    printf '%s\n' "$meta" | awk '$1=="drwx------" && $3==0 {ok=1} END {exit !ok}' || {
+        printf '%s\n' "$meta" | awk '$1~/^d/ && $3==0 {ok=1} END {exit !ok}' && chmod 700 "$dir" || exit 1
+    }
     file="$dir/service.log"
     # Serialize rotation and append. A busy journal must not stall NDM.
     lock="$dir/.writer"
@@ -126,6 +128,6 @@ _xkeen_journal() {
     esac
     case "$1" in
         syslog) logger -p "$level" -t "$tag" "$msg" || : ;;
-        file) _journal_write "$dir" "$(($3 * 1024))" "$level" "$tag" "$msg" 2>/dev/null || : ;;
+        file) _journal_write "$dir" "$(($3 * 1024))" "$level" "$tag" "$msg" 2>/dev/null || logger -p "$level" -t "$tag" "$msg" || : ;;
     esac
 }

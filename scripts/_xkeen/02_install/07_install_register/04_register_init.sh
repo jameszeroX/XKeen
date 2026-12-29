@@ -161,7 +161,9 @@ _xkeen_journal() {
             limit=$(($3 * 1024))
             [ ! -L "$dir" ] || exit 1
             [ -d "$dir" ] || mkdir -m 700 "$dir" || exit 1
-            ls -ldn "$dir" | awk '$1=="drwx------" && $3==0 {ok=1} END {exit !ok}' || exit 1
+            ls -ldn "$dir" | awk '$1=="drwx------" && $3==0 {ok=1} END {exit !ok}' || {
+                ls -ldn "$dir" | awk '$1~/^d/ && $3==0 {ok=1} END {exit !ok}' && chmod 700 "$dir" || exit 1
+            }
             file="$dir/service.log"
             lock="$dir/.writer"
             [ "$dir" = "${log_dir:-/opt/var/log}/xkeen" ] && [ -d /tmp/.xkeen ] && [ ! -L /tmp/.xkeen ] && lock=/tmp/.xkeen/journal.writer
@@ -187,7 +189,7 @@ _xkeen_journal() {
                 [ "$((size + bytes))" -gt "$limit" ] && { mv -f "$file" "$file.1" || exit 1; }
             fi
             printf '%s\n' "$line" >> "$file"
-        ) 2>/dev/null || : ;;
+        ) 2>/dev/null || logger -p "$level" -t "$tag" "$msg" || : ;;
     esac
 }
 
