@@ -3563,6 +3563,10 @@ $_xkeen_v4_mangle_rules
 
     # Настройка таблицы маршрутов
     configure_route() {
+        case "$mode_proxy $mode_proxy_full" in
+            *TProxy*|*Hybrid*) ;;
+            *) return 0 ;;
+        esac
         ip_version="$1"
 
         # Определяем таблицу маршрутизации
@@ -3611,30 +3615,30 @@ $_xkeen_v4_mangle_rules
         # (local default + копия non-default маршрутов source_table + fwmark
         # rule) уже действует — не трогаем. Любое расхождение -> полная
         # пересборка, как раньше.
-        _cur_routes=$(ip -"$ip_version" route show table "$table_id" 2>/dev/null)
-        _want_routes=$(ip -"$ip_version" route show table "$source_table" 2>/dev/null | \
-            grep -v '^default\|^unreachable\|^blackhole')
+        _cur_routes=$(ip -"$ip_version" route show table "$table_id" 2>/dev/null) || return 1
+        _source_routes=$(ip -"$ip_version" route show table "$source_table" 2>/dev/null) || return 1
+        _want_routes=$(printf '%s\n' "$_source_routes" | grep -v '^default\|^unreachable\|^blackhole')
         if [ -n "$_cur_routes" ] && \
            printf '%s\n' "$_cur_routes" | grep -q '^local default dev lo' && \
            [ "$(printf '%s\n' "$_cur_routes" | grep -v '^local default dev lo' | sort)" = \
              "$(printf '%s\n' "$_want_routes" | sort)" ] && \
-           ip -"$ip_version" rule show 2>/dev/null | grep -q "fwmark $table_mark lookup $table_id"; then
+           ip -"$ip_version" rule show 2>/dev/null | grep -Eq "fwmark $table_mark lookup ${table_id}([[:space:]]|$)"; then
             return 0
         fi
 
-        ip -"$ip_version" rule del fwmark "$table_mark" lookup "$table_id" >/dev/null 2>&1 || true
-        ip -"$ip_version" route flush table "$table_id" >/dev/null 2>&1 || true
-        ip -"$ip_version" route add local default dev lo table "$table_id" >/dev/null 2>&1 || true
-        ip -"$ip_version" rule add fwmark "$table_mark" lookup "$table_id" >/dev/null 2>&1 || true
-
-        # Копируем маршруты
-        ip -"$ip_version" route show table "$source_table" 2>/dev/null | while read -r route_line; do
-            case "$route_line" in
-                default*|unreachable*|blackhole*) continue ;;
-                *) ip -"$ip_version" route add table "$table_id" $route_line >/dev/null 2>&1 || true ;;
-            esac
-        done
-        return 0
+        ip -"$ip_version" rule del fwmark "$table_mark" lookup "$table_id" >/dev/null 2>&1 || :
+        ip -"$ip_version" route flush table "$table_id" >/dev/null 2>&1 || return 1
+        ip -"$ip_version" route add local default dev lo table "$table_id" >/dev/null 2>&1 || return 1
+        while read -r route_line; do
+            [ -n "$route_line" ] || continue
+            ip -"$ip_version" route add table "$table_id" $route_line >/dev/null 2>&1 || return 1
+        done <<ROUTES
+$_want_routes
+ROUTES
+        ip -"$ip_version" rule add fwmark "$table_mark" lookup "$table_id" >/dev/null 2>&1 || return 1
+        _cur_routes=$(ip -"$ip_version" route show table "$table_id" 2>/dev/null) || return 1
+        printf '%s\n' "$_cur_routes" | grep -q '^local default dev lo' || return 1
+        ip -"$ip_version" rule show 2>/dev/null | grep -Eq "fwmark $table_mark lookup ${table_id}([[:space:]]|$)"
     }
 
     # Создание множественных правил multiport
@@ -4012,16 +4016,20 @@ USER_POLICIES_EOF
         [ -s "$_rg_file" ] || return 0
         ipset save "$_rg_set" 2>/dev/null | awk '/^add /{ok=1; exit} END{exit !ok}' && return 0
         _rg_tmp="${_rg_set}_renew_tmp"
+        ipset create "$_rg_set" hash:net family "$_rg_family" -exist 2>/dev/null || return 1
         ipset create "$_rg_tmp" hash:net family "$_rg_family" -exist 2>/dev/null || return 1
-        ipset flush "$_rg_tmp" 2>/dev/null
-        if sed -e 's/\r$//' -e 's/#.*//' -e '/^[[:space:]]*$/d' "$_rg_file" | \
-             awk '{print "add '"$_rg_tmp"' "$1}' | ipset restore -exist; then
+        if ipset flush "$_rg_tmp" 2>/dev/null &&
+           sed -e 's/\r$//' -e 's/#.*//' -e '/^[[:space:]]*$/d' "$_rg_file" | \
+             awk '{print "add '"$_rg_tmp"' "$1}' | ipset restore -exist &&
+           ipset save "$_rg_tmp" 2>/dev/null | awk '/^add /{ok=1; exit} END{exit !ok}'; then
             if ! ipset swap "$_rg_set" "$_rg_tmp" 2>/dev/null; then
                 ipset destroy "$_rg_tmp" 2>/dev/null
                 return 1
             fi
         else
             log_router "warn" "Не удалось восстановить $_rg_set из $_rg_file"
+            ipset destroy "$_rg_tmp" 2>/dev/null
+            return 1
         fi
         ipset destroy "$_rg_tmp" 2>/dev/null
     }
@@ -4042,22 +4050,29 @@ USER_POLICIES_EOF
     _xkeen_sync_wan_exclude() {
         _sw_set="$1"; _sw_cur="$2"; _sw_file="$3"; _sw_fam="$4"
         [ -n "$_sw_cur" ] || return 0
-        _sw_prev=$(cat "$_sw_file" 2>/dev/null)
-        ipset add "$_sw_set" "$_sw_cur" -exist 2>/dev/null || {
-            ipset create "$_sw_set" hash:ip family "$_sw_fam" -exist 2>/dev/null
-            ipset add "$_sw_set" "$_sw_cur" -exist 2>/dev/null
-        }
-        if [ -n "$_sw_prev" ] && [ "$_sw_prev" != "$_sw_cur" ]; then
-            ipset del "$_sw_set" "$_sw_prev" -exist 2>/dev/null
+        _sw_prev=""
+        if [ -e "$_sw_file" ]; then
+            _sw_prev=$(cat "$_sw_file") || return 1
         fi
-        [ "$_sw_cur" = "$_sw_prev" ] || printf '%s' "$_sw_cur" > "$_sw_file"
+        ipset add "$_sw_set" "$_sw_cur" -exist 2>/dev/null || {
+            ipset create "$_sw_set" hash:ip family "$_sw_fam" -exist 2>/dev/null || return 1
+            ipset add "$_sw_set" "$_sw_cur" -exist 2>/dev/null || return 1
+        }
+        [ "$_sw_cur" != "$_sw_prev" ] || return 0
+        printf '%s' "$_sw_cur" > "$_sw_file.tmp.$$" || { rm -f "$_sw_file.tmp.$$"; return 1; }
+        if [ -n "$_sw_prev" ] && ! ipset del "$_sw_set" "$_sw_prev" -exist 2>/dev/null; then
+            rm -f "$_sw_file.tmp.$$"
+            return 1
+        fi
+        mv -f "$_sw_file.tmp.$$" "$_sw_file" || { rm -f "$_sw_file.tmp.$$"; return 1; }
     }
     if command -v ipset >/dev/null 2>&1; then
-        [ "$iptables_supported" = "true" ] && \
-            _xkeen_sync_wan_exclude wan_exclude "$_xkeen_cur_wan" "$_xkeen_rundir/wan_ext4" inet
+        if [ "$iptables_supported" = "true" ]; then
+            _xkeen_sync_wan_exclude wan_exclude "$_xkeen_cur_wan" "$_xkeen_rundir/wan_ext4" inet || exit 1
+        fi
         if [ "$ip6tables_supported" = "true" ]; then
             _xkeen_cur_wan6=$(ip -o -6 route get 2a02:6b8::feed:0ff 2>/dev/null | sed -n 's/.*src \([^ ]*\).*/\1/p')
-            _xkeen_sync_wan_exclude wan_exclude6 "$_xkeen_cur_wan6" "$_xkeen_rundir/wan_ext6" inet6
+            _xkeen_sync_wan_exclude wan_exclude6 "$_xkeen_cur_wan6" "$_xkeen_rundir/wan_ext6" inet6 || exit 1
         fi
     fi
 
@@ -4092,19 +4107,21 @@ USER_POLICIES_EOF
     if [ -n "$_xkeen_cur_wan" ] && [ "$_xkeen_cur_wan" = "$_xkeen_prev_wan" ] && _xkeen_rules_intact; then
         # IP тот же, цепочки целы: deny-MAC обновляется и для schedule.d —
         # здесь curl под lock только мешает соседним событиям NDM.
-        [ "$iptables_supported" = "true" ] && _xkeen_refill_geo_if_empty geo_exclude "$ru_exclude_ipv4" inet
-        [ "$ip6tables_supported" = "true" ] && _xkeen_refill_geo_if_empty geo_exclude6 "$ru_exclude_ipv6" inet6
+        if [ "$iptables_supported" = "true" ]; then _xkeen_refill_geo_if_empty geo_exclude "$ru_exclude_ipv4" inet || exit 1; fi
+        if [ "$ip6tables_supported" = "true" ]; then _xkeen_refill_geo_if_empty geo_exclude6 "$ru_exclude_ipv6" inet6 || exit 1; fi
         _xkeen_release_nf_lock
-        _xkeen_sync_deny_mac_ipset
+        _xkeen_sync_deny_mac_ipset || exit 1
         exit 0
     fi
 
     if _xkeen_rules_intact; then
-        [ "$iptables_supported" = "true" ] && configure_route 4
-        [ "$ip6tables_supported" = "true" ] && configure_route 6
+        if [ "$iptables_supported" = "true" ]; then configure_route 4 || exit 1; fi
+        if [ "$ip6tables_supported" = "true" ]; then configure_route 6 || exit 1; fi
+        if [ "$iptables_supported" = "true" ]; then _xkeen_refill_geo_if_empty geo_exclude "$ru_exclude_ipv4" inet || exit 1; fi
+        if [ "$ip6tables_supported" = "true" ]; then _xkeen_refill_geo_if_empty geo_exclude6 "$ru_exclude_ipv6" inet6 || exit 1; fi
         [ -n "$_xkeen_cur_wan" ] && printf '%s' "$_xkeen_cur_wan" > "$_xkeen_wan_state"
         _xkeen_release_nf_lock
-        _xkeen_sync_deny_mac_ipset
+        _xkeen_sync_deny_mac_ipset || exit 1
         exit 0
     fi
 
@@ -4165,11 +4182,11 @@ USER_POLICIES_EOF
 
     if _xkeen_cache_ready; then
         _xkeen_ensure_ipsets
-        [ "$iptables_supported" = "true" ] && _xkeen_refill_geo_if_empty geo_exclude "$ru_exclude_ipv4" inet
-        [ "$ip6tables_supported" = "true" ] && _xkeen_refill_geo_if_empty geo_exclude6 "$ru_exclude_ipv6" inet6
+        if [ "$iptables_supported" = "true" ]; then _xkeen_refill_geo_if_empty geo_exclude "$ru_exclude_ipv4" inet || exit 1; fi
+        if [ "$ip6tables_supported" = "true" ]; then _xkeen_refill_geo_if_empty geo_exclude6 "$ru_exclude_ipv6" inet6 || exit 1; fi
         _xkeen_cache_load
-        [ "$iptables_supported" = "true" ] && configure_route 4
-        [ "$ip6tables_supported" = "true" ] && configure_route 6
+        if [ "$iptables_supported" = "true" ]; then configure_route 4 || exit 1; fi
+        if [ "$ip6tables_supported" = "true" ]; then configure_route 6 || exit 1; fi
         if ! _xkeen_apply; then
             _xkeen_release_nf_lock
             _xkeen_flush_udp_conntrack
@@ -4179,7 +4196,7 @@ USER_POLICIES_EOF
         [ -n "$_xkeen_cur_wan" ] && printf '%s' "$_xkeen_cur_wan" > "$_xkeen_wan_state"
         _xkeen_release_nf_lock
         _xkeen_flush_udp_conntrack
-        _xkeen_sync_deny_mac_ipset
+        _xkeen_sync_deny_mac_ipset || exit 1
         exit 0
     fi
 
@@ -4200,12 +4217,12 @@ USER_POLICIES_EOF
             exclude_list="$val_exclude_ip6_static"
             local_exclude_list="$val_exclude_ip6_local"
             proxy_ip="$ipv6_proxy"
-            configure_route 6
+            configure_route 6 || exit 1
         else
             exclude_list="$val_exclude_ip4"
             local_exclude_list=""
             proxy_ip="$ipv4_proxy"
-            configure_route 4
+            configure_route 4 || exit 1
         fi
         for table in "$table_tproxy" "$table_redirect"; do
             case "$table/$mode_proxy" in
