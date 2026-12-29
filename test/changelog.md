@@ -1,5 +1,23 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-29 13:01:39 MSK)
+
+Сборка из [`acbf335`](https://github.com/jameszeroX/XKeen/commit/acbf335769f91e9a40e0da34fa7cfff079041b38).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/696e106882cc3d11108967eb5ef778413fdadec7/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`343f0c5...acbf335`](https://github.com/jameszeroX/XKeen/compare/343f0c51da0b9523a1f15c732089176c6f4e19c2...acbf335769f91e9a40e0da34fa7cfff079041b38).
+
+###### Коммиты
+
+- perf(init): parallelize RCI/firewall startup and skip redundant checks ([`13a870f`](https://github.com/jameszeroX/XKeen/commit/13a870fec95e26f0d8a3a03cbb2f02689fe5fb53)) — rangerxxyy
+- perf(init): merge Mihomo mark jq checks, fast-skip absent listeners, keep passive geo_exclude across stop with flush detection ([`0cd207f`](https://github.com/jameszeroX/XKeen/commit/0cd207f3693b0dbab414685e7550aaf9389919d3)) — rangerxxyy
+- fix(perf): harden ks.hold, deny_mac wait, ipset error check, YAML/JSON parsing while keeping ~506ms startup ([`5ddfbd0`](https://github.com/jameszeroX/XKeen/commit/5ddfbd03cdae1d6d4b75a5c54307a8c8d50100b3)) — rangerxxyy
+- fix(geoipset): remove non-empty bypass in _load_geo_cached so partial deletions trigger reload ([`1819b97`](https://github.com/jameszeroX/XKeen/commit/1819b9774c47786f5e1f497f3544058e5160368b)) — rangerxxyy
+- fix(init): wait on explicit RCI PIDs, flush emptied user ipsets, reap _deny_pid on all exits ([`acbf335`](https://github.com/jameszeroX/XKeen/commit/acbf335769f91e9a40e0da34fa7cfff079041b38)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-29 11:54:02 MSK)
 
 Сборка из [`2113ad5`](https://github.com/jameszeroX/XKeen/commit/2113ad586603cbb6752f2cf16d429805057480fc).
