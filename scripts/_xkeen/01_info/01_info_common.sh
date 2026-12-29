@@ -420,7 +420,7 @@ xkeen_json_preflight() {
     command -v jq >/dev/null 2>&1 || return 0
 
     # Файл валиден — ничего не делаем (проверка тихая, как в init-скрипте)
-    if printf '%s' "$_xkeen_json_clean" | jq -e . >/dev/null 2>&1; then
+    if printf '%s' "$_xkeen_json_clean" | jq -se 'length == 1 and (.[0] | type == "object")' >/dev/null 2>&1; then
         return 0
     fi
 
@@ -441,10 +441,8 @@ xkeen_json_preflight() {
 
     if ! validate_xkeen_json_syntax >&2; then
         :
-    elif ! printf '%s' "$_xkeen_json_clean" | jq -e . >/dev/null 2>&1; then
-        printf "  ${red}Ошибка${reset}: файл ${yellow}xkeen.json${reset} пуст или не содержит данных JSON\n" >&2
     else
-        return 0
+        printf "  ${red}Ошибка${reset}: файл ${yellow}xkeen.json${reset} должен содержать один JSON-объект\n" >&2
     fi
 
     printf "\n  Исправьте файл ${yellow}%s${reset} и повторите команду\n\n" "$xkeen_config" >&2

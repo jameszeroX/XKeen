@@ -86,6 +86,10 @@ restore_backup_configs_mihomo() {
     done
 
     if [ -n "$latest_backup" ]; then
+        if ! find "$latest_backup" -type f 2>/dev/null | grep -q .; then
+            echo -e "  ${red}Ошибка:${reset} Резервная копия пуста: $latest_backup"
+            return 1
+        fi
         _restore_config_tree_mihomo "$latest_backup" "$mihomo_conf_dir"
     else
         echo -e "  ${red}Ошибка:${reset} Резервные копии не найдены в $backups_dir"
