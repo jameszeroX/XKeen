@@ -7,6 +7,7 @@ backup_configs_mihomo() {
     backup_tmp_dir=$(mktemp -d "$backups_dir/.backup-XXXXXX") || return 1
 
     if cp -r "$mihomo_conf_dir"/. "$backup_tmp_dir/" &&
+       find "$backup_tmp_dir" -type f 2>/dev/null | grep -q . &&
        [ ! -e "$backup_configs_dir" ] &&
        mv "$backup_tmp_dir" "$backup_configs_dir"; then
         echo -e "  Резервная копия конфигурации Mihomo создана: ${yellow}$backup_filename${reset}"
