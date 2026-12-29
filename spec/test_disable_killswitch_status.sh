@@ -37,6 +37,7 @@ jump_exists=true
 delete_fail=false
 flush_fail=false
 destroy_fail=false
+table_read_fail=false
 _acquire_nf_lock() {
     _xkeen_lock_owned=$lock_owned
     return "$lock_result"
@@ -47,6 +48,11 @@ iptables() {
         *' -nL xkeen_test_killswitch'*) [ "$chain_exists" = true ] ;;
         *' -nL PREROUTING'*)
             [ "$jump_exists" = true ] && printf '%s\n' 'xkeen_test_killswitch all -- /* xkeen-test */'
+            return 0
+            ;;
+        *' -t mangle -nL')
+            [ "$table_read_fail" = true ] && return 1
+            [ "$chain_exists" = true ] && printf '%s\n' 'Chain xkeen_test_killswitch (1 references)'
             return 0
             ;;
         *' -D PREROUTING'*)
@@ -111,6 +117,16 @@ rc=$?
 check 'lock acquisition failure returns failure' "$rc" 1
 check 'lock acquisition failure does not release foreign lock' "$release_count" "$release_before"
 
+lock_result=0
+table_read_fail=true
+printf '%s\n' hold > "$xkeen_rundir/ks.hold"
+disable_killswitch
+rc=$?
+check 'mangle read failure returns failure' "$rc" 1
+check 'mangle read failure preserves ks.hold' "$([ -f "$xkeen_rundir/ks.hold" ] && echo yes || echo no)" yes
+table_read_fail=false
+rm -f "$xkeen_rundir/ks.hold"
+
 eval "$(extract enable_killswitch "$root/scripts/_xkeen/02_install/07_install_register/04_register_init.sh")"
 policy_mark=0x1; policy_mark_full=''; user_policies=''; killswitch=on
 lock_result=0
@@ -118,15 +134,19 @@ iptables_supported=false
 enable_killswitch hold
 check 'no active family cannot establish hold' "$?" 1
 iptables_supported=true
-iptables() { return 1; }
-enable_killswitch hold
-check 'failed PREROUTING query aborts hold' "$?" 1
-iptables() { echo 'xkeen_test_killswitch all -- /* xkeen-test */'; }
 printf '%s\n' '#!/bin/sh' 'cat > "$capture"' > "$xkeen_rundir/iptables-restore"
 chmod 700 "$xkeen_rundir/iptables-restore" || exit 1
 export capture="$xkeen_rundir/blob"
 PATH="$xkeen_rundir:$PATH"
 [ "$(command -v iptables-restore)" = "$xkeen_rundir/iptables-restore" ] || exit 1
+iptables() { return 1; }
+: > "$capture"
+rm -f "$xkeen_rundir/ks.hold"
+enable_killswitch hold
+check 'failed PREROUTING query still returns failure' "$?" 1
+check 'failed PREROUTING query still installs DROP rule' "$(grep -c ' -j DROP$' "$capture")" 1
+check 'failed PREROUTING query still persists ks.hold' "$([ -f "$xkeen_rundir/ks.hold" ] && echo yes || echo no)" yes
+iptables() { echo 'xkeen_test_killswitch all -- /* xkeen-test */'; }
 enable_killswitch hold
 check 'existing jump permits hold' "$?" 0
 check 'existing jump not duplicated' "$(grep -c '^-A PREROUTING ' "$capture")" 0
