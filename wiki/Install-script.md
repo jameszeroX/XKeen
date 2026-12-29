@@ -1,19 +1,23 @@
-Установочный скрипт XKeen кроме интерактивного режима имеет следующие возможности
+# Установочный скрипт `install.sh`
 
-- Автоматическая установка
-```
+Помимо интерактивного режима, установочный скрипт XKeen поддерживает флаги для автоматического выбора версии.
+
+## Установка напрямую с GitHub
+
+```sh
 # Стабильная версия
 sh -c "$(curl -sSL https://raw.githubusercontent.com/jameszeroX/XKeen/main/install.sh)" -- --stable
 
 # Бета-версия
 sh -c "$(curl -sSL https://raw.githubusercontent.com/jameszeroX/XKeen/main/install.sh)" -- --beta
 
-# Предыдущая версия (например, 1.1.3.9)
+# Конкретная предыдущая версия (например, 1.1.3.9)
 sh -c "$(curl -sSL https://raw.githubusercontent.com/jameszeroX/XKeen/main/install.sh)" -- --legacy 1.1.3.9
 ```
 
-- Если скрипт сохранён локально
-```
+## Запуск локального скрипта
+
+```sh
 # Стабильная версия
 ./install.sh --stable
 
@@ -24,7 +28,8 @@ sh -c "$(curl -sSL https://raw.githubusercontent.com/jameszeroX/XKeen/main/insta
 ./install.sh --legacy 1.1.3.9
 ```
 
-- Показать справку по параметрам
-```
+## Справка по параметрам
+
+```sh
 ./install.sh --help
 ```

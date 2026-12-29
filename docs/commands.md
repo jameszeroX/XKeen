@@ -79,7 +79,7 @@
 
 ## Управление прокси-клиентом
 
-| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Флаг&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | Действие |
+| Флаг | Действие |
 | --- | --- |
 | `-start` | Запуск |
 | `-stop` | Остановка |
