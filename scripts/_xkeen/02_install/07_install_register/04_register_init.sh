@@ -625,7 +625,7 @@ wait_for_rci_token() {
     _rci_wait_attempts=20
     _rci_wait_i=0
     while [ "$_rci_wait_i" -lt "$_rci_wait_attempts" ]; do
-        http_code=$(curl --noproxy '*' -ksS -o /dev/null -w "%{http_code}" --connect-timeout 2 -m 5 -H "X-Ndma-Tkn: $rci_token" "${url_server}/${url_policy}")
+        http_code=$(curl --noproxy '*' -ksS -o /dev/null -w "%{http_code}" --connect-timeout 2 -m 5 -H "X-Ndma-Tkn: $rci_token" "${url_server}/${url_policy}") || http_code=""
 
         case "$http_code" in
             200) return 0 ;;
@@ -789,19 +789,19 @@ log_clean() { [ "$name_client" = "xray" ] && : > "$log_access" && : > "$log_erro
 api_cache_init() {
     _ac_dir="$xkeen_rundir/.ac.$$"
     mkdir -p "$_ac_dir" 2>/dev/null || {
-        [ -n "$api_policy_json" ] || api_policy_json=$(curl_api "${url_server}/${url_policy}" 2>/dev/null)
-        api_port_json=$(curl_api "${url_server}/${url_keenetic_port}" 2>/dev/null)
-        api_static_json=$(curl_api "${url_server}/${url_redirect_port}" 2>/dev/null)
+        [ -n "$api_policy_json" ] || api_policy_json=$(curl_api "${url_server}/${url_policy}" 2>/dev/null) || api_policy_json=""
+        api_port_json=$(curl_api "${url_server}/${url_keenetic_port}" 2>/dev/null) || api_port_json=""
+        api_static_json=$(curl_api "${url_server}/${url_redirect_port}" 2>/dev/null) || api_static_json=""
         return 0
     }
     _ac_pids=""
     if [ -z "$api_policy_json" ]; then
-        curl_api "${url_server}/${url_policy}" 2>/dev/null > "$_ac_dir/p" &
+        ( curl_api "${url_server}/${url_policy}" 2>/dev/null > "$_ac_dir/p" || : > "$_ac_dir/p" ) &
         _ac_pids="$!"
     fi
-    curl_api "${url_server}/${url_keenetic_port}" 2>/dev/null > "$_ac_dir/k" &
+    ( curl_api "${url_server}/${url_keenetic_port}" 2>/dev/null > "$_ac_dir/k" || : > "$_ac_dir/k" ) &
     _ac_pids="$_ac_pids $!"
-    curl_api "${url_server}/${url_redirect_port}" 2>/dev/null > "$_ac_dir/s" &
+    ( curl_api "${url_server}/${url_redirect_port}" 2>/dev/null > "$_ac_dir/s" || : > "$_ac_dir/s" ) &
     _ac_pids="$_ac_pids $!"
     for _ac_p in $_ac_pids; do
         wait "$_ac_p" 2>/dev/null || :
@@ -2852,19 +2852,19 @@ if proxy_status; then
     while [ "$_lock_try" -lt 50 ]; do
         if mkdir "$_xkeen_nf_lock" 2>/dev/null; then
             _xkeen_lock_owned=1
-            printf '%s' "$$" > "$_xkeen_nf_lock/pid"
-            trap 'rm -rf "$_xkeen_nf_lock"' EXIT INT TERM
+            printf '%s\n' "$$" > "$_xkeen_nf_lock/pid" || { rm -rf "$_xkeen_nf_lock"; _xkeen_lock_owned=''; exit 1; }
+            trap '_lock_drop "$_xkeen_nf_lock" "$$"' EXIT
+            trap 'exit 1' INT TERM HUP
             break
         fi
         _lock_pid=$(cat "$_xkeen_nf_lock/pid" 2>/dev/null)
         if [ -n "$_lock_pid" ] && ! kill -0 "$_lock_pid" 2>/dev/null; then
-            rm -rf "$_xkeen_nf_lock" 2>/dev/null
-            continue
+            _lock_reap "$_xkeen_nf_lock" "$_lock_pid" && continue
         fi
         _lock_try=$((_lock_try + 1))
         usleep 100000 2>/dev/null || sleep 1
     done
-    [ -n "$_xkeen_lock_owned" ] || exit 0
+    [ -n "$_xkeen_lock_owned" ] || exit 1
     # Повторная проверка под lock: enable_killswitch пишет ks.hold до снятия
     # lock, поэтому прогон, ждавший замок, увидит его здесь (trap EXIT снимет lock).
     [ -f "$_xkeen_rundir/ks.hold" ] && exit 0
@@ -2940,9 +2940,9 @@ if proxy_status; then
     # события NDM ждут ~5 с и уходят с exit 0, не восстановив цепочки.
     _xkeen_release_nf_lock() {
         if [ -n "$_xkeen_lock_owned" ]; then
-            rm -rf "$_xkeen_nf_lock" 2>/dev/null
+            _lock_drop "$_xkeen_nf_lock" "$$" || exit 1
             _xkeen_lock_owned=""
-            trap - EXIT INT TERM
+            trap - EXIT INT TERM HUP
         fi
     }
 
@@ -4779,11 +4779,31 @@ _xkeen_read_self_pid() {
 # rc=0  — захватили; rc=1 — реальный конкурент; rc=2 — re-entrant
 # (тот же процесс уже владеет mutex'ом, например proxy_start вложенно
 # вызывает proxy_stop при TProxy 443-конфликте — не релизим).
+# Только сборщики мёртвого lock конкурируют за .reap. Пустой pid
+# может принадлежать процессу между mkdir и printf, его не отбираем.
+_lock_reap() {
+    local dir="$1" pid="$2" rc=1
+    case "$pid" in ''|0|*[!0-9]*) return 1 ;; esac
+    mkdir "$dir.reap" 2>/dev/null || return 1
+    if [ "$(cat "$dir/pid" 2>/dev/null)" = "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+        rm -rf "$dir" && rc=0
+    fi
+    rmdir "$dir.reap" 2>/dev/null
+    return "$rc"
+}
+
+_lock_drop() {
+    local owner=""
+    read -r owner < "$1/pid" || [ -n "$owner" ] || return 1
+    [ "$owner" = "$2" ] || return 1
+    rm -rf "$1"
+}
+
 _acquire_proxy_mutex() {
     local _self_pid
     _xkeen_read_self_pid || return 1
     if mkdir "$xkeen_rundir/proxy.mutex.d" 2>/dev/null; then
-        printf '%s\n' "$_self_pid" > "$xkeen_rundir/proxy.mutex.d/pid"
+        printf '%s\n' "$_self_pid" > "$xkeen_rundir/proxy.mutex.d/pid" || { rm -rf "$xkeen_rundir/proxy.mutex.d"; return 1; }
         return 0
     fi
     _mpid=$(cat "$xkeen_rundir/proxy.mutex.d/pid" 2>/dev/null)
@@ -4803,15 +4823,19 @@ _acquire_proxy_mutex() {
     # Реcheck перед rm -rf: между чтением протухшего pid выше и этой строкой
     # другой процесс мог успеть сделать свой mkdir+printf — не сносим чужой
     # свежий lock.
-    [ "$(cat "$xkeen_rundir/proxy.mutex.d/pid" 2>/dev/null)" = "$_mpid" ] || return 1
-    rm -rf "$xkeen_rundir/proxy.mutex.d"
+    _lock_reap "$xkeen_rundir/proxy.mutex.d" "$_mpid" || return 1
     mkdir "$xkeen_rundir/proxy.mutex.d" 2>/dev/null || return 1
-    printf '%s\n' "$_self_pid" > "$xkeen_rundir/proxy.mutex.d/pid"
+    printf '%s\n' "$_self_pid" > "$xkeen_rundir/proxy.mutex.d/pid" || { rm -rf "$xkeen_rundir/proxy.mutex.d"; return 1; }
     return 0
 }
 
 _release_proxy_mutex() {
-    rm -rf "$xkeen_rundir/proxy.mutex.d"
+    if [ -n "${_deny_pid:-}" ]; then
+        wait "$_deny_pid" 2>/dev/null || :
+        _deny_pid=""
+    fi
+    local _self_pid
+    _xkeen_read_self_pid && _lock_drop "$xkeen_rundir/proxy.mutex.d" "$_self_pid"
 }
 
 # Тот же mkdir-lock, что у netfilter-хука. Нужен stop/emergency_clear,
@@ -4824,7 +4848,7 @@ _acquire_nf_lock() {
     while [ "$_lock_try" -lt 50 ]; do
         if mkdir "$_xkeen_nf_lock" 2>/dev/null; then
             _xkeen_lock_owned=1
-            printf '%s' "$_self_pid" > "$_xkeen_nf_lock/pid"
+            printf '%s\n' "$_self_pid" > "$_xkeen_nf_lock/pid" || { rm -rf "$_xkeen_nf_lock"; _xkeen_lock_owned=''; return 1; }
             return 0
         fi
         _lock_pid=$(cat "$_xkeen_nf_lock/pid" 2>/dev/null)
@@ -4832,8 +4856,7 @@ _acquire_nf_lock() {
             return 2
         fi
         if [ -n "$_lock_pid" ] && ! kill -0 "$_lock_pid" 2>/dev/null; then
-            rm -rf "$_xkeen_nf_lock" 2>/dev/null
-            continue
+            _lock_reap "$_xkeen_nf_lock" "$_lock_pid" && continue
         fi
         _lock_try=$((_lock_try + 1))
         usleep 100000 2>/dev/null || sleep 1
@@ -4846,7 +4869,8 @@ _acquire_nf_lock() {
 
 _release_nf_lock() {
     if [ "$_xkeen_lock_owned" = "1" ]; then
-        rm -rf "$xkeen_rundir/netfilter.lock.d" 2>/dev/null
+        local _self_pid
+        _xkeen_read_self_pid && _lock_drop "$xkeen_rundir/netfilter.lock.d" "$_self_pid" || return 1
         _xkeen_lock_owned=""
     fi
 }
@@ -5053,11 +5077,22 @@ disable_killswitch() {
 # keep_killswitch на время очистки принудительно "on", после - прежнее значение:
 # restart-хвост по нему решает, печатать ли «Kill-switch остаётся включённым».
 emergency_clear() {
-    _acquire_proxy_mutex
-    _ec_mutex_rc=$?
-    # Идёт нормальный start/stop/restart — не сносим чужие правила.
-    if [ "$_ec_mutex_rc" -eq 1 ]; then
-        return 0
+    local retries=0
+    while :; do
+        _acquire_proxy_mutex
+        _ec_mutex_rc=$?
+        [ "$_ec_mutex_rc" -eq 1 ] || break
+        if [ "$retries" -ge 50 ]; then
+            log_router "err" "Аварийная очистка: proxy.mutex занят"
+            return 1
+        fi
+        retries=$((retries + 1))
+        usleep 100000 2>/dev/null || sleep 1
+    done
+    # Пока watchdog ждал, пользователь мог выполнить stop или заменить ядро.
+    if [ "$1" = watchdog ] && { [ ! -f "$xkeen_rundir/ready" ] || proxy_status; }; then
+        [ "$_ec_mutex_rc" -ne 0 ] || _release_proxy_mutex
+        return 2
     fi
     rm -f "$xkeen_rundir/ready"
     _release_coldstart_guard
@@ -5642,7 +5677,7 @@ proxy_start() {
                                 echo -e "  Ядро ${yellow}$core_title${reset} ${red}аварийно завершилось${reset}"
                                 echo -e "  ${green}Выполняется очистка${reset} правил прозрачного проксирования"
                                 log_router "err" "Ядро $core_title аварийно завершилось после запуска"
-                                emergency_clear
+                                emergency_clear watchdog || exit 1
                                 if [ "$killswitch" = "on" ]; then
                                     if [ -f "$xkeen_rundir/ks.hold" ]; then
                                         echo -e "  ${red}Kill-switch активен${reset}: трафик политик XKeen заблокирован до явного ${yellow}stop${reset}/${yellow}start${reset}"
@@ -5741,7 +5776,14 @@ proxy_start() {
 # Ждём ndmc, default route и insmod-ability xt_TPROXY (deps ndm
 # подгружает асинхронно уже после ndmc-ready). $start_delay сохранён
 # как safety cap (FAQ #12).
+_uptime_cs() {
+    local seconds fraction
+    IFS='. ' read -r seconds fraction _rest < /proc/uptime || return 1
+    _now_cs=$((seconds * 100 + 1${fraction} - 100))
+}
+
 wait_for_ready() {
+    local _deadline=0 _now_cs _left _timeout _rest
     # Срезаем ведущий ноль в $start_delay ("08"/"09")
     # иначе трактуется как восьмеричный разбор и валит арифметику
     val=${start_delay:-60}
@@ -5749,23 +5791,33 @@ wait_for_ready() {
     val=${val:-0}
     _max=$(( (val * 20 + 2) / 3 ))
     _attempt=0
+    _uptime_cs && _deadline=$((_now_cs + val * 100))
     _probe_ko=$(find_module_path "xt_TPROXY.ko")
 
     while [ "$_attempt" -lt "$_max" ]; do
+        _left=500
+        if [ "$_deadline" -gt 0 ] && _uptime_cs; then
+            _left=$((_deadline - _now_cs))
+            [ "$_left" -gt 0 ] || break
+        fi
         if ip route show default 2>/dev/null | grep -q '^default'; then
-            # Проверка готовности API политик и модуля xt_TPROXY
-            api_policy_json=$(curl_api "${url_server}/${url_policy}" 2>/dev/null)
-            case "$api_policy_json" in
-                ""|"{}"|"[]") return 0 ;;
-                \{*|\[*)
-                    if [ -z "$_probe_ko" ] \
-                       || grep -q '^xt_TPROXY ' /proc/modules 2>/dev/null \
-                       || insmod "$_probe_ko" >/dev/null 2>&1
-                    then
-                        return 0
-                    fi
-                    ;;
-            esac
+            [ "$_left" -le 500 ] || _left=500
+            _timeout=$(printf '%d.%02d' "$((_left / 100))" "$((_left % 100))")
+            if api_policy_json=$(curl_api -m "$_timeout" "${url_server}/${url_policy}" 2>/dev/null) &&
+               [ -n "$api_policy_json" ] &&
+               printf '%s' "$api_policy_json" | jq -se 'length == 1 and (.[0] | type == "array" or type == "object")' >/dev/null 2>&1; then
+                if [ -z "$_probe_ko" ] || grep -q '^xt_TPROXY ' /proc/modules 2>/dev/null ||
+                   insmod "$_probe_ko" >/dev/null 2>&1; then
+                    return 0
+                fi
+            else
+                api_policy_json=""
+            fi
+        fi
+        if [ "$_deadline" -gt 0 ] && _uptime_cs; then
+            _left=$((_deadline - _now_cs))
+            [ "$_left" -gt 0 ] || break
+            if [ "$_left" -lt 15 ]; then usleep "$((_left * 10000))"; break; fi
         fi
         usleep 150000
         _attempt=$((_attempt + 1))
