@@ -5867,6 +5867,11 @@ proxy_stop() {
         done
         echo -e "  ${red}Не удалось остановить${reset} ${yellow}XKeen${reset}"
         log_error_terminal "Не удалось остановить ${yellow}XKeen${reset}"
+        if [ "$_pstop_mutex_rc" -eq 0 ]; then
+            _release_proxy_mutex
+            trap - INT TERM HUP EXIT
+        fi
+        return 1
     fi
     if [ "$_pstop_mutex_rc" -eq 0 ]; then
         _release_proxy_mutex
