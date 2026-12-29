@@ -4857,10 +4857,18 @@ _run_user_hook() {
         log_router "warn" "Хук $event пропущен (не исполняемый файл или symlink): $path"
         return 0
     fi
-    if ! ls -ldn "$path" 2>/dev/null | awk '$3==0 {ok=1} END {exit !ok}'; then
-        log_router "warn" "Хук $event пропущен (владелец не root): $path"
-        return 0
-    fi
+    local part="$path"
+    case "/$path/" in */../*|*/./*) return 0 ;; esac
+    while [ -n "$part" ]; do
+        if [ -L "$part" ] || ! ls -ldn "$part" 2>/dev/null | awk '
+            $3 == 0 && (substr($1,6,1) != "w" && substr($1,9,1) != "w" ||
+                         (substr($1,1,1) == "d" && substr($1,10,1) ~ /[tT]/)) {ok=1}
+            END {exit !ok}'; then
+            log_router "warn" "Хук $event пропущен: небезопасные права пути"
+            return 0
+        fi
+        part=${part%/*}
+    done
     (
         XKEEN_EVENT="$event" XKEEN_REASON="${2:-}" XKEEN_CORE="$name_client" \
             XKEEN_MODE="${mode_proxy:-}" "$path" "$event" </dev/null >/dev/null 2>&1 &
