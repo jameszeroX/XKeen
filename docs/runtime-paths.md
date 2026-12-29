@@ -18,7 +18,7 @@
 
 | Файл | Назначение |
 | --- | --- |
-| `xkeen.json` | Главный конфиг: `gh_proxy`, политики, расширения 2.0 Beta |
+| `xkeen.json` | Главный конфиг: `rci_token`, `gh_proxy`, `killswitch`, `logging`, политики, `xray`/`mihomo` |
 | `ip_exclude.lst` | IP/подсети, исключённые из проксирования (с маской `/32` для одиночных адресов) |
 | `port_proxying.lst` | Порты, направляемые в прокси. С 2.0 Beta — единственный источник, старая `port_donor` упразднена |
 | `port_exclude.lst` | Порты, исключённые из проксирования. С 2.0 Beta — единственный источник, старая `port_exclude` (как переменная) упразднена |
@@ -37,11 +37,10 @@
 
 | Путь | Назначение |
 | --- | --- |
+| `/opt/var/log/xkeen/service.log` | Журнал службы XKeen при `xkeen.logging.mode == "file"` (права `0600` в каталоге `0700`, архив ротации — `service.log.1`). См. [service-journal.md](service-journal.md) |
 | `/opt/var/log/xray/access.log` | Access-лог Xray |
 | `/opt/var/log/xray/error.log` | Error-лог Xray |
 | `/opt/var/log/xkeen-detached.log` | Лог фоновых запусков (self-detach из `-start/-stop/-restart` без TTY); усекается до последних 500 строк при каждом self-detach |
-
-**Примечание:** `/opt/var/log/xkeen/` — legacy директория, удаляется при каждой установке функцией `install_xkeen()` (см. `03_install_xkeen.sh:42`), не используется для текущих логов.
 
 ## Runtime-state
 
@@ -60,6 +59,7 @@
 
 | Путь | Назначение |
 | --- | --- |
+| `/opt/etc/ndm/netfilter.d/proxy.sh` | Основной netfilter-хук XKeen (генерируется `04_register_init.sh`), восстанавливает правила `iptables`/`ip6tables` и `ipset` при пересборке firewall NDM |
 | `/opt/etc/ndm/schedule.d/00-xkeen-hotspot-sync.sh` | Хук на смену клиентов hotspot — обновляет ipset `xkeen_deny_mac` |
 
 ## Маркеры
