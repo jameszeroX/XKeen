@@ -115,6 +115,10 @@ update_cron_geofile_task() {
     if [ -f "$cron_dir/$cron_file" ]; then
         tmp_file="$cron_dir/${cron_file}.tmp.$$"
         grep -v -E "$install_dir/xkeen[[:space:]]+-(ugi|ugs|ux|uk)([[:space:]]*$|[[:space:]]+[>&#|])" "$cron_dir/$cron_file" > "$tmp_file"
+        if [ $? -gt 1 ]; then
+            rm -f "$tmp_file"
+            return 1
+        fi
         mv -f "$tmp_file" "$cron_dir/$cron_file" || rm -f "$tmp_file"
     fi
 }

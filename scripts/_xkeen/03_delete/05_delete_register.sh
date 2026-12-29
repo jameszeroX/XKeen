@@ -10,7 +10,7 @@ delete_register_xray() {
     # status_file одним mv -f (атомарно).
     if [ -f "$status_file" ]; then
         status_tmp="${status_file}.tmp.$$"
-        awk -v pkg="Package: xray_s" 'BEGIN{RS=""} $0 !~ ("^" pkg) {print; print ""}' "$status_file" > "$status_tmp" || {
+        awk -v pkg="Package: xray_s" 'BEGIN{RS=""} { split($0, lines, "\n"); if (lines[1] != pkg) { print; print "" } }' "$status_file" > "$status_tmp" || {
             rm -f "$status_tmp"
             return 1
         }
@@ -32,7 +32,7 @@ delete_register_mihomo() {
     # атомарно через tmp+mv — см. delete_register_xray)
     if [ -f "$status_file" ]; then
         status_tmp="${status_file}.tmp.$$"
-        awk -v pkg="Package: mihomo_s" 'BEGIN{RS=""} $0 !~ ("^" pkg) {print; print ""}' "$status_file" > "$status_tmp" || {
+        awk -v pkg="Package: mihomo_s" 'BEGIN{RS=""} { split($0, lines, "\n"); if (lines[1] != pkg) { print; print "" } }' "$status_file" > "$status_tmp" || {
             rm -f "$status_tmp"
             return 1
         }
@@ -54,7 +54,7 @@ delete_register_yq() {
     # атомарно через tmp+mv — см. delete_register_xray)
     if [ -f "$status_file" ]; then
         status_tmp="${status_file}.tmp.$$"
-        awk -v pkg="Package: yq_s" 'BEGIN{RS=""} $0 !~ ("^" pkg) {print; print ""}' "$status_file" > "$status_tmp" || {
+        awk -v pkg="Package: yq_s" 'BEGIN{RS=""} { split($0, lines, "\n"); if (lines[1] != pkg) { print; print "" } }' "$status_file" > "$status_tmp" || {
             rm -f "$status_tmp"
             return 1
         }
