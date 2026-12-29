@@ -4788,6 +4788,32 @@ _activate_proxy_rules() {
     return 0
 }
 
+# Пользовательские хуки из xkeen.json (xkeen.hooks.post_start / post_stop).
+# Выполняются в фоне после снятия mutex, не тормозя старт/остановку XKeen.
+_run_user_hook() {
+    local event="$1" path=""
+    [ -f "$xkeen_config" ] || return 0
+    path=$(_xkeen_cached_json | jq -r --arg ev "$event" '
+        if type == "object" and (.xkeen | type == "object") and (.xkeen.hooks | type == "object") then
+            .xkeen.hooks[$ev] // ""
+        else "" end
+    ' 2>/dev/null) || return 0
+    case "$path" in
+        /*) ;;
+        *) return 0 ;;
+    esac
+    if [ -L "$path" ] || [ ! -f "$path" ] || [ ! -x "$path" ]; then
+        log_router "warn" "Хук $event пропущен (не исполняемый файл или symlink): $path"
+        return 0
+    fi
+    if ! ls -ldn "$path" 2>/dev/null | awk '$3==0 {ok=1} END {exit !ok}'; then
+        log_router "warn" "Хук $event пропущен (владелец не root): $path"
+        return 0
+    fi
+    ( XKEEN_EVENT="$event" XKEEN_CORE="$name_client" XKEEN_MODE="${mode_proxy:-}" "$path" "$event" >/dev/null 2>&1 & )
+    return 0
+}
+
 # Запуск прокси-клиента
 proxy_start() {
     _acquire_proxy_mutex
@@ -5088,6 +5114,7 @@ proxy_start() {
                         _release_proxy_mutex
                         trap - INT TERM HUP EXIT
                     fi
+                    [ "$_hook_failed" -eq 0 ] && _run_user_hook post_start
                     return "$_hook_failed"
                 fi
                 attempt=$((attempt + 1))
@@ -5219,6 +5246,7 @@ proxy_stop() {
                     _release_proxy_mutex
                     trap - INT TERM HUP EXIT
                 fi
+                _run_user_hook post_stop
                 return 0
             fi
             attempt=$((attempt + 1))
