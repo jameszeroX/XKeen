@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-29 11:52:14 MSK)
+
+Сборка из [`a15d188`](https://github.com/jameszeroX/XKeen/commit/a15d188efc29039821fb866167c49f3089e7871a).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/a302de330bd71cc8f0a612d3661684ce03585117/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`05210bf...a15d188`](https://github.com/jameszeroX/XKeen/compare/05210bf31e934b9f8b49bb13e02fa7e479e7e5a1...a15d188efc29039821fb866167c49f3089e7871a).
+
+###### Коммиты
+
+- fix(logging): tighten existing root log dir to 0700 and fallback to syslog on write error ([`a15d188`](https://github.com/jameszeroX/XKeen/commit/a15d188efc29039821fb866167c49f3089e7871a)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-29 10:56:59 MSK)
 
 Сборка из [`9cc769d`](https://github.com/jameszeroX/XKeen/commit/9cc769d9e96a997c7ff5e4b35b35ff678e48e4c4).
