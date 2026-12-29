@@ -553,18 +553,29 @@ load_gomemlimit_settings() {
 
     _gml_json=$(_xkeen_cached_json)
     _gml_v=$(printf '%s' "$_gml_json" | jq -r '.xkeen.mihomo.gomemlimit_percent // empty' 2>/dev/null)
-    if [ -n "$_gml_v" ] && [ "$_gml_v" -ge 1 ] 2>/dev/null && [ "$_gml_v" -le 90 ] 2>/dev/null; then
-        gomemlimit_percent="$_gml_v"
-    fi
+    case "$_gml_v" in
+        ''|0*|*[!0-9]*) ;;
+        *)
+            if [ "$_gml_v" -ge 1 ] 2>/dev/null && [ "$_gml_v" -le 90 ] 2>/dev/null; then
+                gomemlimit_percent="$_gml_v"
+            fi
+            ;;
+    esac
     _gml_v=$(printf '%s' "$_gml_json" | jq -r '.xkeen.mihomo.gomemlimit_mb // empty' 2>/dev/null)
-    if [ -n "$_gml_v" ] && [ "$_gml_v" -ge 64 ] 2>/dev/null; then
-        gomemlimit_mb="$_gml_v"
-    fi
+    case "$_gml_v" in
+        ''|0*|*[!0-9]*) ;;
+        *)
+            if [ "$_gml_v" -ge 64 ] 2>/dev/null; then
+                gomemlimit_mb="$_gml_v"
+            fi
+            ;;
+    esac
     unset _gml_json _gml_v
 }
 
 # Выставляет GOMEMLIMIT и gomemlimit_value (для inject в netfilter-хук).
 apply_gomemlimit() {
+    [ "$name_client" = "mihomo" ] || { gomemlimit_value=""; return 0; }
     [ -n "$GOMEMLIMIT" ] && { gomemlimit_value="$GOMEMLIMIT"; return 0; }
 
     load_gomemlimit_settings
@@ -4381,8 +4392,17 @@ load_ipset() {
 }
 
 cleanup_fd_monitor() {
+    local _fd_pid=""
     [ -f "$file_pid_fd" ] || return 0
-    kill "$(cat "$file_pid_fd")" 2>/dev/null
+    _fd_pid=$(cat "$file_pid_fd" 2>/dev/null)
+    case "$_fd_pid" in
+        ''|*[!0-9]*) ;;
+        *)
+            if [ -r "/proc/$_fd_pid/cmdline" ] && tr '\0' ' ' < "/proc/$_fd_pid/cmdline" 2>/dev/null | grep -Eq '(S05xkeen|xkeen)'; then
+                kill "$_fd_pid" 2>/dev/null
+            fi
+            ;;
+    esac
     rm -f "$file_pid_fd"
 }
 
