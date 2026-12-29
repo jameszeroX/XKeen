@@ -118,6 +118,7 @@ sh -c "$(curl -sSL https://raw.githubusercontent.com/jameszeroX/XKeen/main/insta
 | [Настройки возможностей](https://github.com/jameszeroX/XKeen/wiki/Configuration) | Политики, DNS, IPSET, PBR, балансировщик, OffLine и др. |
 | [Справочник команд `xkeen`](./docs/commands.md) | Полный список флагов и переменных окружения |
 | [Журнал службы](./docs/service-journal.md) | Логирование в `syslog`, файл или отключение |
+| [Диагностика и устранение проблем](https://github.com/jameszeroX/XKeen/wiki/Диагностика-и-устранение-проблем) | Чеклист: нет интернета, UDP, сайты, `service.log` и `xkeen -diag` |
 | [Известные проблемы](https://github.com/jameszeroX/XKeen/wiki/Knownissues) | Известные ограничения и способы обхода |
 | [Документация для разработчиков](./docs/README.md) | Архитектура, пути на роутере, CI/релизы, правила правки |
 
