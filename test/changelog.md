@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-29 21:18:49 MSK)
+
+Сборка из [`c125f90`](https://github.com/jameszeroX/XKeen/commit/c125f9094f271e50d786ecc037c8eca6889cbb0d).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/364cc77e9911c28d9c0f57d752e929cbde0e103d/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`a227610...c125f90`](https://github.com/jameszeroX/XKeen/compare/a2276102c7632f8f6f60a34d86edff657b6e0002...c125f9094f271e50d786ecc037c8eca6889cbb0d).
+
+###### Коммиты
+
+- Fix ANSI color handling in shell scripts ([`c125f90`](https://github.com/jameszeroX/XKeen/commit/c125f9094f271e50d786ecc037c8eca6889cbb0d)) — jameszeroX
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-29 20:43:05 MSK)
 
 Сборка из [`32557c6`](https://github.com/jameszeroX/XKeen/commit/32557c6a6f680c3a99757d863e570d8833fa061a).
