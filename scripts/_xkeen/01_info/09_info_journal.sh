@@ -128,6 +128,6 @@ _xkeen_journal() {
     esac
     case "$1" in
         syslog) logger -p "$level" -t "$tag" "$msg" || : ;;
-        file) _journal_write "$dir" "$(($3 * 1024))" "$level" "$tag" "$msg" 2>/dev/null || logger -p "$level" -t "$tag" "$msg" || : ;;
+        file) _journal_write "$dir" "$(($3 * 1024))" "$level" "$tag" "$msg" 2>/dev/null || : ;;
     esac
 }

@@ -189,7 +189,7 @@ _xkeen_journal() {
                 [ "$((size + bytes))" -gt "$limit" ] && { mv -f "$file" "$file.1" || exit 1; }
             fi
             printf '%s\n' "$line" >> "$file"
-        ) 2>/dev/null || logger -p "$level" -t "$tag" "$msg" || : ;;
+        ) 2>/dev/null || : ;;
     esac
 }
 
