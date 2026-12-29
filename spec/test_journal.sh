@@ -41,9 +41,9 @@ case "$(ls -ldn "$file")" in
 esac
 mv "$file" "$work/saved"
 ln -s "$work/missing" "$file"
-emit err symlink_fallback
+emit err symlink_no_syslog
 [ ! -e "$work/missing" ]
-grep -q 'err -t XKeen symlink_fallback' "$work/sys"
+! grep -q 'symlink_no_syslog' "$work/sys"
 # Existing 0755 root-owned directory must be tightened to 0700 and written to
 d755=$work/log755
 mkdir -m 755 "$d755"
@@ -57,7 +57,7 @@ echo '{"xkeen":{"logging":{"mode":"bogus"}}}' > "$cfg"
 emit err fallback_bogus
 echo '{"xkeen":' > "$cfg"
 emit err fallback_broken
-[ "$(wc -l < "$work/sys")" -eq 4 ]
+[ "$(wc -l < "$work/sys")" -eq 3 ]
 grep -q 'err -t XKeen fallback_bogus' "$work/sys"
 grep -q 'err -t XKeen fallback_broken' "$work/sys"
-echo "OK: syslog, off, JSONC, filtering, tag, newlines, stale lock, rotation, permissions, 0755 dir, symlink, invalid input fallback"
+echo "OK: syslog, off, JSONC, filtering, tag, newlines, stale lock, rotation, permissions, 0755 dir, symlink, no syslog leak, invalid input fallback"
