@@ -14,7 +14,7 @@ install_cron() {
         cron_tmp="${cron_file_path}.tmp.$$"
         mkdir -p "$cron_dir" || return 1
         if [ -f "$cron_file_path" ]; then
-            awk -v exe="$install_dir/xkeen" 'NF < 7 || $6 != exe || $7 != "-ug"' "$cron_file_path" > "$cron_tmp" || {
+            awk -v exe="$install_dir/xkeen" '$1 ~ /^#/ || NF < 7 || $6 != exe || $7 != "-ug"' "$cron_file_path" > "$cron_tmp" || {
                 rm -f "$cron_tmp"
                 return 1
             }

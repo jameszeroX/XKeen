@@ -37,7 +37,7 @@ info_firmware() {
 
     # Получение мажорной версии Keenetic OS с помощью jq и фоллбеком на sed
     if command -v jq >/dev/null 2>&1; then
-        major_version="$(echo "$json_data" | jq -r '.release // empty' | cut -d'.' -f1)"
+        major_version="$(echo "$json_data" | jq -r '.release // empty' 2>/dev/null | cut -d'.' -f1)"
     else
         major_version="$(echo "$json_data" | sed -n 's/.*"release"[[:space:]]*:[[:space:]]*"\([0-9][0-9]*\)\..*/\1/p')"
     fi

@@ -1817,9 +1817,9 @@ while [ $# -gt 0 ]; do
         -di)    # Время ожидания инициализации роутера
             if [ -n "${2:-}" ] && [ "${2#-}" = "$2" ]; then
                 shift
-                delay_init "$1"
+                delay_init "$1" || xkeen_rc=1
             else
-                delay_init ""
+                delay_init "" || xkeen_rc=1
             fi
             add_chmod_init
         ;;
@@ -1828,9 +1828,9 @@ while [ $# -gt 0 ]; do
         -d)    # Время ожидания успешного запуска
             if [ -n "${2:-}" ] && [ "${2#-}" = "$2" ]; then
                 shift
-                delay_autostart "$1"
+                delay_autostart "$1" || xkeen_rc=1
             else
-                delay_autostart ""
+                delay_autostart "" || xkeen_rc=1
             fi
             add_chmod_init
         ;;

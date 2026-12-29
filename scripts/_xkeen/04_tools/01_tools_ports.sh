@@ -168,6 +168,10 @@ add_ports_donor() {
     fi
 
     new_ports=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')")
+    [ -z "$new_ports" ] && {
+        echo -e "  ${red}Ошибка${reset}: указаны некорректные порты"
+        return 1
+    }
     current_ports=$(read_ports_file "$file_port_proxying")
     current_ports=$(normalize_ports "$current_ports")
     all_ports=$(merge_ports_lists "$current_ports" "$new_ports")
@@ -183,6 +187,10 @@ add_ports_donor() {
 # Функция удаления портов проксирования
 del_ports_donor() {
     ports_to_del=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')")
+    if [ $# -gt 0 ] && [ -n "$*" ] && [ -z "$ports_to_del" ]; then
+        echo -e "  ${red}Ошибка${reset}: указаны некорректные порты"
+        return 1
+    fi
     current_ports=$(read_ports_file "$file_port_proxying")
 
     [ -z "$current_ports" ] && {
@@ -231,6 +239,10 @@ add_ports_exclude() {
     fi
 
     new_ports=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')")
+    [ -z "$new_ports" ] && {
+        echo -e "  ${red}Ошибка${reset}: указаны некорректные порты"
+        return 1
+    }
     current_ports=$(read_ports_file "$file_port_exclude")
     current_ports=$(normalize_ports "$current_ports")
     all_ports=$(merge_ports_lists "$current_ports" "$new_ports")
@@ -245,6 +257,10 @@ add_ports_exclude() {
 # Функция удаления портов, исключённых из проксирования
 del_ports_exclude() {
     ports_to_del=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')")
+    if [ $# -gt 0 ] && [ -n "$*" ] && [ -z "$ports_to_del" ]; then
+        echo -e "  ${red}Ошибка${reset}: указаны некорректные порты"
+        return 1
+    fi
     current_ports=$(read_ports_file "$file_port_exclude")
 
     [ -z "$current_ports" ] && {
