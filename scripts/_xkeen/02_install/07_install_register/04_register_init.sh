@@ -6,11 +6,11 @@
 PATH="/opt/bin:/opt/sbin:/sbin:/bin:/usr/sbin:/usr/bin"
 
 # Цвета
-green="\033[92m"
-red="\033[91m"
-yellow="\033[93m"
-light_blue="\033[96m"
-reset="\033[0m"
+green=$(printf '\033[92m')
+red=$(printf '\033[91m')
+yellow=$(printf '\033[93m')
+light_blue=$(printf '\033[96m')
+reset=$(printf '\033[0m')
 
 # Имена
 name_client="xray"
@@ -5337,8 +5337,8 @@ case "$1" in
         fi
         if [ "$keep_killswitch" = "on" ] && [ -f "$xkeen_rundir/ks.hold" ]; then
             log_router "warn" "Перезапуск не завершён: Kill-switch остаётся включённым до успешного start или явного stop"
-            printf '%b\n' "  ${yellow}Kill-switch${reset} остаётся включённым: трафик политики заблокирован."
-            printf '%b\n' "  Снять блокировку: ${green}xkeen -stop${reset} (остановить) или повторить ${green}xkeen -restart${reset}"
+            printf '%s\n' "  ${yellow}Kill-switch${reset} остаётся включённым: трафик политики заблокирован."
+            printf '%s\n' "  Снять блокировку: ${green}xkeen -stop${reset} (остановить) или повторить ${green}xkeen -restart${reset}"
         fi
         ;;
     cold_start)

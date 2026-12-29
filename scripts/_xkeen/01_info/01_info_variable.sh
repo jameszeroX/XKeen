@@ -121,11 +121,11 @@ xray_error_log="$xray_log_dir/error.log"
 # -------------------------------------
 # Цвета
 # -------------------------------------
-green="\033[92m"	# Зеленый
-red="\033[91m"		# Красный
-yellow="\033[93m"	# Желтый
-light_blue="\033[96m"	# Голубой
-italic="\033[3m"	# Курсив
-reset="\033[0m"		# Сброс цветов
+green=$(printf '\033[92m')
+red=$(printf '\033[91m')
+yellow=$(printf '\033[93m')
+light_blue=$(printf '\033[96m')
+italic=$(printf '\033[3m')
+reset=$(printf '\033[0m')
 
 broken_os="5.1.9 4.3.10"
