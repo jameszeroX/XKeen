@@ -642,7 +642,7 @@ _download_and_validate_loop() {
 
         # Вызываем fetch_with_mirrors (с валидатором или без)
         _dav_min=24576
-        if [ -n "$expected_size" ] && [ "$expected_size" -gt 0 ] 2>/dev/null && [ "$expected_size" -lt "$_dav_min" ]; then
+        if [ -n "$expected_size" ] && [ "$expected_size" -gt 0 ] 2>/dev/null; then
             _dav_min="$expected_size"
         fi
         if [ -n "$validator_name" ]; then
