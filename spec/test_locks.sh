@@ -77,6 +77,7 @@ race_double_acquire_count() {
 
 N=10
 eval "$(extract _xkeen_read_self_pid)"
+eval "$(extract _lock_reap)"
 
 d=$(race_double_acquire_count _acquire_coldstart_guard coldstart.lock.d _gpid "$N")
 check "coldstart guard: конкурентный reclaim без двойного захвата" "$d/$N" "0/$N"
