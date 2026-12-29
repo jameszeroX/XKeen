@@ -5740,7 +5740,8 @@ wait_for_ready() {
 # Возвращает 0 если в xkeen.json явно задано "xkeen.keep_geoipset": false, иначе 1.
 _keep_geoipset_flag() {
     [ -f "$xkeen_config" ] || { printf '1'; return 0; }
-    _xkeen_cached_json | jq -r '
+    _xkeen_cached_json | jq -sr '
+        if length == 1 then .[0] else {} end |
         if type == "object" and (.xkeen | type == "object") and (.xkeen.keep_geoipset == false) then
             "0"
         else "1" end
