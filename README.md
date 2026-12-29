@@ -15,6 +15,15 @@
 
 > **XKeen** — утилита для выборочной маршрутизации сетевого трафика через прокси-ядра **Xray** и **Mihomo** на роутерах **Keenetic**/**Netcraze**. Позволяет прозрачно направлять TCP/UDP-трафик только выбранных клиентов, не затрагивая остальную сеть.
 
+<p align="center">
+  <a href="https://github.com/jameszeroX/XKeen/wiki/Порядок-установки">Установка</a> ·
+  <a href="https://github.com/jameszeroX/XKeen/wiki/Конфигурационный-файл">Конфиг xkeen.json</a> ·
+  <a href="https://github.com/jameszeroX/XKeen/wiki/XKeen-modes">Режимы работы</a> ·
+  <a href="./docs/commands.md">Справочник команд</a> ·
+  <a href="https://github.com/jameszeroX/XKeen/wiki/FAQ">FAQ</a> ·
+  <a href="./docs/README.md">Для разработчиков</a>
+</p>
+
 > [!IMPORTANT]
 > XKeen **не является VPN или прокси-сервисом** и не предоставляет доступ к заблокированным ресурсам.
 > Утилита не содержит средств подключения к прокси-серверам, не предоставляет серверы, подписки или готовые ключи и сама к серверам не подключается. XKeen работает исключительно внутри роутера: управляет его межсетевым экраном и маршрутизацией, определяя, **какой трафик** и **каких клиентов** передать ядру Xray или Mihomo.
@@ -55,7 +64,7 @@ XKeen работает полностью на стороне роутера, н
 ### Добавлено
 
 - поддержка актуальных версий **KeeneticOS**
-- возможнось автоустановки
+- возможность автоустановки
 - управление IPv6
 - поддержка ядра **Mihomo**
 - быстрое переключение Xray / Mihomo
@@ -67,7 +76,7 @@ XKeen работает полностью на стороне роутера, н
 - возможность [проксирования DNS](https://github.com/jameszeroX/XKeen/wiki/Configuration#проксирование-dns)
 - возможность [работы с IPSET](https://github.com/jameszeroX/XKeen/wiki/Configuration#описание-работы-ipset-в-xkeen)
 - поддержка [DSCP-меток QoS](https://jameszero.net/4509.htm)
-- возможность ([проксирования трафика Entware](https://github.com/jameszeroX/XKeen/wiki/Configuration#проксирование-трафика-entware))
+- возможность [проксирования трафика Entware](https://github.com/jameszeroX/XKeen/wiki/Configuration#проксирование-трафика-entware)
 - strict PBR-проверка `mark` / `routing-mark` для исходящих подключений Xray/Mihomo через выбранную политику Keenetic
 - Совместимость с родительским контролем и политикой "Без доступа в интернет"
 
@@ -86,13 +95,37 @@ XKeen работает полностью на стороне роутера, н
 
 ---
 
-## [Порядок установки](https://github.com/jameszeroX/XKeen/wiki/Порядок-установки)
+## Быстрый старт
+
+На роутере с установленным Entware:
+
+```sh
+opkg update && opkg upgrade && opkg install curl tar && cd /tmp
+sh -c "$(curl -sSL https://raw.githubusercontent.com/jameszeroX/XKeen/main/install.sh)"
+```
+
+Подробная пошаговая инструкция — в **[Порядке установки](https://github.com/jameszeroX/XKeen/wiki/Порядок-установки)**.
+
+---
+
+## Документация
+
+| Раздел | Описание |
+| --- | --- |
+| [Порядок установки](https://github.com/jameszeroX/XKeen/wiki/Порядок-установки) | Подготовка Entware и установка XKeen |
+| [Режимы работы](https://github.com/jameszeroX/XKeen/wiki/XKeen-modes) | TProxy, Hybrid, Redirect, Other и нюансы 443 порта |
+| [Конфигурационный файл `xkeen.json`](https://github.com/jameszeroX/XKeen/wiki/Конфигурационный-файл) | Все параметры `xkeen.json` с примером |
+| [Настройки возможностей](https://github.com/jameszeroX/XKeen/wiki/Configuration) | Политики, DNS, IPSET, PBR, балансировщик, OffLine и др. |
+| [Справочник команд `xkeen`](./docs/commands.md) | Полный список флагов и переменных окружения |
+| [Журнал службы](./docs/service-journal.md) | Логирование в `syslog`, файл или отключение |
+| [Известные проблемы](https://github.com/jameszeroX/XKeen/wiki/Knownissues) | Известные ограничения и способы обхода |
+| [Документация для разработчиков](./docs/README.md) | Архитектура, пути на роутере, CI/релизы, правила правки |
 
 ---
 
 ## Поддержка проекта
 
-Форк XKeen, как и оригинал, совершено бесплатен и не имеет каких либо ограничений по использованию. Надеюсь, доработки XKeen, многие из которых я сделал по Вашим просьбам, оказались полезны, так же, как и мои сообщения в [телеграм-чате](https://t.me/+8Cvh7oVf6cE0MWRi). Дальнейшее развитие проекта зависит исключительно от Вашего участия. Буду благодарен за любую Вашу поддержку на кофе:
+Форк XKeen, как и оригинал, совершенно бесплатен и не имеет каких-либо ограничений по использованию. Надеюсь, доработки XKeen, многие из которых я сделал по Вашим просьбам, оказались полезны, так же, как и мои сообщения в [телеграм-чате](https://t.me/+8Cvh7oVf6cE0MWRi). Дальнейшее развитие проекта зависит исключительно от Вашего участия. Буду благодарен за любую Вашу поддержку на кофе:
 
 - [CloudTips](https://pay.cloudtips.ru/p/7edb30ec)
 - [ЮMoney](https://yoomoney.ru/to/41001350776240)
