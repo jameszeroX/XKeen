@@ -100,7 +100,7 @@ pbr_strict="off"
 
 # Настройки запуска
 start_verbose="on"
-start_attempts=10
+start_attempts=2
 start_auto="on"
 start_delay=20
 init_delay=10
@@ -5333,8 +5333,8 @@ case "$1" in
         fi
         if [ "$keep_killswitch" = "on" ]; then
             log_router "warn" "Перезапуск не завершён: Kill-switch остаётся включённым до успешного start или явного stop"
-            printf '%s\n' "  ${yellow}Kill-switch${reset} остаётся включённым: трафик политики заблокирован."
-            printf '%s\n' "  Снять блокировку: ${green}xkeen -stop${reset} (остановить) или повторить ${green}xkeen -restart${reset}"
+            printf '%b\n' "  ${yellow}Kill-switch${reset} остаётся включённым: трафик политики заблокирован."
+            printf '%b\n' "  Снять блокировку: ${green}xkeen -stop${reset} (остановить) или повторить ${green}xkeen -restart${reset}"
         fi
         ;;
     cold_start)
