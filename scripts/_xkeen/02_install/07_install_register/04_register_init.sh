@@ -3877,7 +3877,17 @@ USER_POLICIES_EOF
         [ "$(cat "$_xkeen_cache_dir/key" 2>/dev/null)" = "$(_xkeen_cache_key)" ]
     }
 
-    if _xkeen_cache_valid && [ -n "$_xkeen_cur_wan" ] && [ "$_xkeen_cur_wan" = "$_xkeen_prev_wan" ] && _xkeen_rules_intact; then
+    # Reuse the result only under this hook's lock and with no dynamic route key.
+    _xkeen_static_cache=""
+    if [ -z "$renew_clients" ]; then
+        if _xkeen_cache_valid; then _xkeen_static_cache=yes; else _xkeen_static_cache=no; fi
+    fi
+    _xkeen_cache_ready() {
+        case "$_xkeen_static_cache" in yes) return 0 ;; no) return 1 ;; esac
+        _xkeen_cache_valid
+    }
+
+    if [ -n "$_xkeen_cur_wan" ] && _xkeen_cache_ready && [ "$_xkeen_cur_wan" = "$_xkeen_prev_wan" ] && _xkeen_rules_intact; then
         # IP тот же, цепочки целы: deny-MAC обновляется и для schedule.d —
         # здесь curl под lock только мешает соседним событиям NDM.
         [ "$iptables_supported" = "true" ] && _xkeen_refill_geo_if_empty geo_exclude "$ru_exclude_ipv4" inet
@@ -3887,7 +3897,7 @@ USER_POLICIES_EOF
         exit 0
     fi
 
-    if _xkeen_cache_valid && _xkeen_rules_intact; then
+    if _xkeen_cache_ready && _xkeen_rules_intact; then
         [ "$iptables_supported" = "true" ] && configure_route 4
         [ "$ip6tables_supported" = "true" ] && configure_route 6
         [ -n "$_xkeen_cur_wan" ] && printf '%s' "$_xkeen_cur_wan" > "$_xkeen_wan_state"
@@ -3951,7 +3961,7 @@ USER_POLICIES_EOF
         fi
     }
 
-    if _xkeen_cache_valid; then
+    if _xkeen_cache_ready; then
         _xkeen_ensure_ipsets
         [ "$iptables_supported" = "true" ] && _xkeen_refill_geo_if_empty geo_exclude "$ru_exclude_ipv4" inet
         [ "$ip6tables_supported" = "true" ] && _xkeen_refill_geo_if_empty geo_exclude6 "$ru_exclude_ipv6" inet6
@@ -4778,6 +4788,9 @@ _activate_proxy_rules() {
 # Optional IPv4 guard independent of NDM's netfilter generation.
 # Local delivery (including REDIRECT) and XKeen's TProxy rule must win.
 _renew_clients() {
+    if [ "${_xkeen_json_cache_set:-0}" = 1 ]; then
+        case "$_xkeen_json_cache" in *strict_killswitch*|*"\u"*) ;; *) return 0 ;; esac
+    fi
     _xkeen_cached_json | jq -r '
         def digit: . >= 48 and . <= 57;
         def ipv4: type == "string" and
