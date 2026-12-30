@@ -13,7 +13,8 @@ backup_xkeen() {
     # Копирование файлов. Проверяем успех всей операции копирования
     if cp -r "$install_dir/.xkeen" "$install_dir/xkeen" "$backup_tmp_dir/"; then
         # Переименование скрытой директории для удобства хранения
-        if ! mv "$backup_tmp_dir/.xkeen" "$backup_tmp_dir/_xkeen" ||
+        if [ ! -s "$backup_tmp_dir/xkeen" ] || [ ! -s "$backup_tmp_dir/.xkeen/import.sh" ] ||
+           ! mv "$backup_tmp_dir/.xkeen" "$backup_tmp_dir/_xkeen" ||
            [ -e "$backup_dir" ] || ! mv "$backup_tmp_dir" "$backup_dir"; then
             rm -rf "${backup_tmp_dir:?}"
             echo -e "  ${red}Ошибка${reset} при создании резервной копии XKeen"
