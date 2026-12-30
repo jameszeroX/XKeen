@@ -255,6 +255,35 @@ xkeen_set_info() {
 # Проверяем запущен ли прокси-клиент
 is_proxy_running() { pidof xray >/dev/null 2>&1 || pidof mihomo >/dev/null 2>&1; }
 
+# Перезапуск после замены ядра ($1 = xray|mihomo). Init-скрипт сообщает об успехе, как только
+# появился процесс, а правила ядра, упавшего позже, снимает сам через 3 секунды. Поэтому
+# здесь ждём дольше: тот же процесс должен работать и после этого
+restart_core_checked() {
+    "$initd_file" restart on >/dev/null 2>&1 || return 1
+    _rcc_pid=$(pidof "$1") || return 1
+    _rcc_sec=0
+    while [ "$_rcc_sec" -lt 5 ]; do
+        sleep 1
+        [ "$(pidof "$1")" = "$_rcc_pid" ] || return 1
+        _rcc_sec=$((_rcc_sec + 1))
+    done
+}
+
+# Возврат ядра, которое работало до обновления ($1 = xray|mihomo, $2 = отображаемое имя)
+rollback_core() {
+    [ -f "$install_dir/$1_bak" ] && mv -f "$install_dir/$1_bak" "$install_dir/$1" || return 1
+    echo -e "  ${yellow}Восстановлен${reset} предыдущий бинарник $2"
+    case "$1" in
+        xray)   info_xray; delete_register_xray; register_xray_list; register_xray_control; register_xray_status ;;
+        mihomo) info_mihomo; delete_register_mihomo; register_mihomo_list; register_mihomo_control; register_mihomo_status ;;
+    esac
+    if restart_core_checked "$1"; then
+        echo -e "  XKeen ${green}снова работает${reset} на прежнем ядре"
+    else
+        echo -e "  ${red}Ошибка${reset}: Прежнее ядро тоже не запустилось. Выполните ${yellow}xkeen -diag${reset}"
+    fi
+}
+
 # Остановка прокси перед удалением ядра ($1 = xray|mihomo)
 stop_proxy_if_core_active() {
     [ -f "$initd_file" ] || return 0
@@ -930,6 +959,9 @@ while [ $# -gt 0 ]; do
 
 
         -ux)    # Обновление или установка ядра Xray (-ux auto — автоустановка последней версии, -ux vX.Y.Z — указанной версии)
+            bypass_xray=""
+            # shellcheck disable=SC2034 # core_keep_backup читается в install_xray() и install_mihomo()
+            core_keep_backup="true"
             autoinstall_mode=$(get_auto_arg "$2")
             auto_xray_version=""
             if [ -n "$autoinstall_mode" ]; then
@@ -982,8 +1014,9 @@ while [ $# -gt 0 ]; do
 
                     sleep 2
                     if pidof xray >/dev/null; then
-                        if ! "$initd_file" restart on >/dev/null 2>&1; then
+                        if ! restart_core_checked xray; then
                             echo -e "  ${red}Ошибка${reset}: Xray обновлён, но его перезапуск не выполнен"
+                            rollback_core xray Xray
                             delete_tmp
                             exit 1
                         fi
@@ -1022,11 +1055,15 @@ while [ $# -gt 0 ]; do
 
             fixed_register_packages
             echo
+            rm -f "$install_dir/xray_bak"
+            core_keep_backup=""
             delete_tmp
         ;;
 
 
         -um)    # Обновление или установка ядра Mihomo (-um auto — автоустановка последней версии, -um vX.Y.Z — указанной версии)
+            bypass_mihomo=""
+            core_keep_backup="true"
             autoinstall_mode=$(get_auto_arg "$2")
             auto_mihomo_version=""
             if [ -n "$autoinstall_mode" ]; then
@@ -1096,8 +1133,9 @@ while [ $# -gt 0 ]; do
                     logs_register_yq_status_info_console
 
                     if pidof mihomo >/dev/null; then
-                        if ! "$initd_file" restart on >/dev/null 2>&1; then
+                        if ! restart_core_checked mihomo; then
                             echo -e "  ${red}Ошибка${reset}: Mihomo обновлён, но его перезапуск не выполнен"
+                            rollback_core mihomo Mihomo
                             delete_tmp
                             exit 1
                         fi
@@ -1129,6 +1167,8 @@ while [ $# -gt 0 ]; do
                 fi
             fi
 
+            rm -f "$install_dir/mihomo_bak"
+            core_keep_backup=""
             fixed_register_packages
             echo
             delete_tmp

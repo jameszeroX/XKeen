@@ -23,8 +23,19 @@ bypass_mihomo=''
 install_dir="$work/install"
 mkdir -p "$install_dir" || exit 1
 initd_file="$work/initd"
+# Состояние ядра в каталоге $CASE: plan - что случится при следующих перезапусках
+# (fail - init-скрипт вернул ошибку, die - процесс появился и упал, run - работает),
+# pid - его процесс, left - сколько секунд он проживёт.
 cat > "$initd_file" <<'INIT'
 #!/bin/sh
+if [ -n "${CASE:-}" ]; then
+    read -r step < "$CASE/plan"
+    sed -i 1d "$CASE/plan"
+    echo "$$" > "$CASE/pid"
+    if [ "$step" = die ]; then echo 2 > "$CASE/left"; else : > "$CASE/left"; fi
+    [ "$step" != fail ]
+    exit
+fi
 exit "${RESTART_RC:-0}"
 INIT
 chmod +x "$initd_file"
@@ -40,12 +51,18 @@ eval "$(awk '
     active { print }
 ' "$root/scripts/xkeen")"
 
+eval "$(sed -n '/^restart_core_checked() {/,/^}/p; /^rollback_core() {/,/^}/p' "$root/scripts/xkeen")"
+
 check_free_space() { :; }
 test_connection() { :; }
 check_health() { :; }
 test_github() { :; }
 info_cpu() { :; }
-sleep() { :; }
+sleep() {
+    [ -n "${CASE:-}" ] && [ -s "$CASE/left" ] || return 0
+    read -r left < "$CASE/left"
+    if [ "$left" -gt 0 ]; then echo $((left - 1)) > "$CASE/left"; else : > "$CASE/pid"; fi
+}
 smart_clear() { :; }
 info_xray() { :; }
 info_mihomo() { :; }
@@ -53,7 +70,10 @@ download_xray() { :; }
 download_mihomo() { :; }
 install_xray() { :; }
 install_mihomo() { :; }
-pidof() { [ "${PIDOF_RC:-0}" -eq 0 ]; }
+pidof() {
+    [ "${PIDOF_RC:-0}" -eq 0 ] || return 1
+    if [ -z "${CASE:-}" ]; then echo 1; else [ -s "$CASE/pid" ] && cat "$CASE/pid"; fi
+}
 delete_register_xray() { :; }
 logs_delete_register_xray_info_console() { :; }
 register_xray_list() { :; }
@@ -113,6 +133,31 @@ ux_output=$(run_ux -ux '' 2>&1)
 check 'successful Xray restart retains success status' "$?" 0
 case "$ux_output" in *'Обновление ядра Xray'*'выполнено'*) ux_success=yes ;; *) ux_success=no ;; esac
 check 'successful Xray restart reports completion' "$ux_success" yes
+
+# $1 - ядро, $2 - план перезапусков, $3 - какое ядро остаётся, $4 - код возврата,
+# $5 - текст в выводе
+update_case() {
+    CASE=$(mktemp -d "$work/case.XXXXXX"); export CASE
+    install_dir="$CASE"
+    echo new > "$CASE/$1"; echo old > "$CASE/$1_bak"; echo 1 > "$CASE/pid"
+    printf '%s\n' $2 > "$CASE/plan"
+    case "$1" in
+        xray)   output=$(run_ux -ux '' 2>&1) ;;
+        mihomo) output=$(run_um -um '' 2>&1) ;;
+    esac
+    check "$1 ($2): exit status" "$?" "$4"
+    check "$1 ($2): the core in place" "$(cat "$CASE/$1")" "$3"
+    check "$1 ($2): no backup is left" "$([ -e "$CASE/$1_bak" ] && echo yes || echo no)" no
+    case "$output" in *"$5"*) said=yes ;; *) said=no ;; esac
+    check "$1 ($2): says '$5'" "$said" yes
+    CASE=''
+}
+for core in xray mihomo; do
+    update_case "$core" 'run'      new 0 'выполнено'
+    update_case "$core" 'fail run' old 1 'снова работает'
+    update_case "$core" 'die run'  old 1 'снова работает'
+    update_case "$core" 'die die'  old 1 'тоже не запустилось'
+done
 
 PIDOF_RC=1
 ux_output=$(run_ux -ux '' 2>&1)
