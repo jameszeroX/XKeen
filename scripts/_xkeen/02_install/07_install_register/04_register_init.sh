@@ -2778,9 +2778,6 @@ EOL
     inject_var renew_clients "${renew_clients:-}"
     inject_var renew_policy_direct "${renew_policy_direct:-}"
 
-    # Встраиваем _xkeen_journal в proxy.sh без зависимости от /opt/sbin/.xkeen
-    sed -n '/^_xkeen_journal() {$/,/^}$/p' "$0" >> "$file_netfilter_hook"
-
     # Share the read-only compatibility path with the generated hook.
     if ! sed -n '/^_xkeen_tagged_snapshot() {$/,/^}$/p' "$0" >> "$file_netfilter_hook" ||
        ! grep -q '^_xkeen_tagged_snapshot() {' "$file_netfilter_hook"; then
@@ -2788,6 +2785,9 @@ EOL
         file_netfilter_hook="$_hook_live"
         return 1
     fi
+
+    # Встраиваем _xkeen_journal в proxy.sh без зависимости от /opt/sbin/.xkeen
+    sed -n '/^_xkeen_journal() {$/,/^}$/p' "$0" >> "$file_netfilter_hook"
 
     cat >> "$file_netfilter_hook" <<'EOL'
 

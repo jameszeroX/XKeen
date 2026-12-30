@@ -169,7 +169,7 @@ if command -v jq >/dev/null 2>&1; then
 fi
 
 # 8. Замки различают повторный захват и конкуренцию из фонового subshell.
-for fn in _xkeen_read_self_pid _acquire_proxy_mutex _release_proxy_mutex _acquire_nf_lock _release_nf_lock; do
+for fn in _lock_reap _lock_drop _xkeen_read_self_pid _acquire_proxy_mutex _release_proxy_mutex _acquire_nf_lock _release_nf_lock; do
     eval "$(extract_fn "$INIT_SRC" "$fn")"
 done
 usleep() { :; }
