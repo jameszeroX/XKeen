@@ -40,10 +40,15 @@ last_bo=''
 api_available=true
 speed_balancer_settings() { :; }
 sb_api_alive() { [ "$api_available" = true ]; }
-sb_current_target() { printf 'old-node\n'; }
+manual=true
 sb_tick() { return 0; }
 xray() {
     case "$2" in
+        bi)
+            printf 'Selecting Override:\n'
+            [ "$manual" = true ] && printf '  1 old-node\n'
+            printf 'Selects:\n  1 auto-node\n'
+            ;;
         bo)
             last_bo="$*"
             case " $* " in
@@ -89,6 +94,11 @@ sb_apply_node another-node; rc=$?
 check 'failed rollback reports partial state distinctly' "$rc" 2
 case " $last_bo " in *' old-node '*) rollback_attempted=yes ;; *) rollback_attempted=no ;; esac
 check 'failed rollback was attempted' "$rollback_attempted" yes
+
+manual=false
+sb_apply_node new-node
+check 'failed pin write returns error in automatic mode' "$?" 1
+check 'automatic choice is restored without pinning a node' "${last_bo##* }" -r
 
 printf '\n=== passed: %s, failed: %s ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

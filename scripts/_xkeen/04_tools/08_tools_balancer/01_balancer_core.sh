@@ -242,7 +242,7 @@ sb_lock_acquire_wait() {
 sb_current_target() {
     # Тег — всё после первого поля (индекса) до конца строки, а не $2: тег
     # с пробелом занимает несколько полей.
-    xray api bi -s "$sb_api_addr" "$sb_balancer" 2>/dev/null | awk '
+    xray api bi -s "$sb_api_addr" "$sb_balancer" 2>/dev/null | awk -v mode="${1:-current}" '
         function tag(   t) {
             t = $0
             sub(/^[ \t]*[^ \t]+[ \t]+/, "", t)
@@ -253,7 +253,12 @@ sb_current_target() {
         /Selects:/            { sec = "sel"; next }
         sec == "ov"  && NF >= 2 && ov  == "" { ov  = tag() }
         sec == "sel" && NF >= 2 && sel == "" { sel = tag() }
-        END { if (ov != "") print ov; else print sel }'
+        END {
+            if (ov != "") print ov
+            else if (mode != "restore") print sel
+            else if (sec == "sel") print "-r"
+            else exit 1
+        }'
 }
 
 # Один цикл: замерить все ноды, выбрать самую быструю, переключиться с учётом

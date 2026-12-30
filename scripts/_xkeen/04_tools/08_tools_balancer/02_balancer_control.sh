@@ -409,7 +409,7 @@ sb_remove_cron() {
 }
 
 sb_cron_installed() {
-    awk -v exe="$install_dir/xkeen" '$1 !~ /^#/ && NF >= 7 && $6 == exe && $7 == "-sbtx" { found=1; exit } END { exit !found }' "$cron_dir/$cron_file" 2>/dev/null
+    awk -v legacy="${1:-0}" -v exe="$install_dir/xkeen" '$1 !~ /^#/ && NF >= 7 && $6 == exe && ($7 == "-sbtx" || (legacy && $7 == "-sbt")) { found=1; exit } END { exit !found }' "$cron_dir/$cron_file" 2>/dev/null
 }
 
 # Предложение прогнать замер вне расписания. Без TTY (cron, ssh без -t, пайп)
@@ -475,7 +475,7 @@ sb_disable() {
 
 sb_disable_locked() {
     speed_balancer_settings
-    if [ "$sb_enabled" != "true" ] && ! sb_cron_installed &&
+    if [ "$sb_enabled" != "true" ] && ! sb_cron_installed 1 &&
        [ ! -e "$sb_pin_file" ] && [ ! -L "$sb_pin_file" ]; then
         echo
         echo -e "  Балансировка по скорости уже ${yellow}выключена${reset}."
@@ -577,14 +577,14 @@ EOF_LIST
 # сообщения печатает вызывающий. Возврат 1, если bo не принял ноду.
 sb_apply_node() {
     local previous
-    previous=$(sb_current_target)
+    previous=$(sb_current_target restore) || return 1
     if ! xray api bo -s "$sb_api_addr" -b "$sb_balancer" "$1" >/dev/null 2>&1; then
         sb_log "ручное переключение на $1 не удалось"
         return 1
     fi
     if ! sb_pin_set "$1"; then
         if [ -n "$previous" ] && xray api bo -s "$sb_api_addr" -b "$sb_balancer" "$previous" >/dev/null 2>&1; then
-            sb_log "не удалось сохранить pin для $1; восстановлена нода $previous"
+            sb_log "не удалось сохранить pin для $1; восстановлен прежний выбор"
             return 1
         fi
         sb_log "API переключён на $1, но pin не сохранён и прежнюю ноду восстановить не удалось"

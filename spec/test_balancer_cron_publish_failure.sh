@@ -82,5 +82,15 @@ disable_rc=$?
 check 'balancer disable reports failed cron removal' "$disable_rc" 1
 check 'failed cron removal keeps enabled setting unchanged' "$setting_written" ''
 
+eval "$(extract sb_cron_installed "$file")"
+eval "$(extract sb_remove_cron "$file")"
+fail_mv=false
+sb_enabled=false
+printf '* * * * * /opt/bin/xkeen -sbt\n' > "$cron_dir/$cron_file"
+sb_cron_installed
+check 'legacy job does not count as minute guard' "$?" 1
+sb_disable_locked >/dev/null
+check 'disable removes legacy job' "$(cat "$cron_dir/$cron_file")" ''
+
 printf '\n=== passed: %s, failed: %s ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
