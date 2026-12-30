@@ -81,6 +81,10 @@ dscp_force_proxy="61"
 dscp_exclude="62"
 dscp_proxy="63"
 
+# Форсировать трафик с fake-ip диапазона в XKeen
+fakeip_redirect="off"
+fakeip_range="198.18.0.0/15"
+
 ipv4_proxy="127.0.0.1"
 ipv4_exclude="0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4 255.255.255.255 78.47.125.180 198.51.100.11 198.51.100.37"
 ipv6_proxy="::1"
@@ -470,6 +474,7 @@ _apply_policy_name_raw() {
 load_json_settings() {
     rci_token=""
     killswitch="off"
+    fakeip_redirect="off"
     _policy_name_warn=""
     name_policy_custom=""
     name_policy_full_custom=""
@@ -482,6 +487,7 @@ load_json_settings() {
     _lpn_raw_b=""
     _rt_v=""
     _rt_bad=""
+    _fr_v=""
     eval "$(printf '%s' "$_xkeen_json_cache" | jq -r '
         def pn(k): (.xkeen[k] | if type == "string" then "s:" + .
                                 elif type == "null" then empty
@@ -493,14 +499,18 @@ load_json_settings() {
                   (. >= 97 and . <= 122) or . == 61 or . == 95 or . == 126
               )) then [$t, ""]
               else ["", "1"] end;
+        def fr: .xkeen.fakeip_redirect
+            | . == true or (type == "string" and ascii_downcase == "on");
         rt as $r
         | @sh "_ks_v=\(if (.xkeen.killswitch // "off") == "on" then "on" else "off" end)",
           @sh "_lpn_raw_a=\(pn("policy_name"))",
           @sh "_lpn_raw_b=\(pn("policy_full_name"))",
           @sh "_rt_v=\($r[0])",
-          @sh "_rt_bad=\($r[1])"' 2>/dev/null)"
+          @sh "_rt_bad=\($r[1])",
+          @sh "_fr_v=\(fr)"' 2>/dev/null)"
 
     [ "$_ks_v" = "on" ] && killswitch="on"
+    [ "$_fr_v" = "true" ] && fakeip_redirect="on"
 
     rci_token="$_rt_v"
     if [ "$_rt_bad" = "1" ]; then
@@ -525,7 +535,7 @@ load_json_settings() {
     # Пользовательское имя, если задано, заменяет имя по умолчанию
     [ -n "$name_policy_custom" ] && name_policy="$name_policy_custom"
     [ -n "$name_policy_full_custom" ] && name_policy_full="$name_policy_full_custom"
-    unset _ks_v _rt_v _rt_bad _lpn_raw _lpn_raw_a _lpn_raw_b _lpn_val _lpn_a _lpn_b
+    unset _ks_v _rt_v _rt_bad _fr_v _lpn_raw _lpn_raw_a _lpn_raw_b _lpn_val _lpn_a _lpn_b
 }
 
 # stop не использует ни токен RCI, ни killswitch, ни имена политик
@@ -2680,6 +2690,8 @@ EOL
     inject_var nfqws_mark "$nfqws_mark"
     inject_var dscp_exclude "$dscp_exclude"
     inject_var dscp_proxy "$dscp_proxy"
+    inject_var fakeip_redirect "$fakeip_redirect"
+    inject_var fakeip_range "$fakeip_range"
     inject_var dscp_force_proxy "$dscp_force_proxy"
     inject_var dscp_force_proxy_tag "$dscp_force_proxy_tag"
     inject_var mode_dscp_force_proxy "$mode_dscp_force_proxy"
@@ -3409,8 +3421,10 @@ $_xkeen_v4_mangle_rules
         esac
 
         if [ -n "$dscp_exclude" ]; then
+            fakeip_skip=""
+            [ "$fakeip_redirect" = "on" ] && [ "$family" = "iptables" ] && fakeip_skip="! -d $fakeip_range"
             for dscp in $dscp_exclude; do
-                ipt -I "$chain" -m dscp --dscp "$dscp" $comment -j RETURN >/dev/null 2>&1
+                ipt -I "$chain" $fakeip_skip -m dscp --dscp "$dscp" $comment -j RETURN >/dev/null 2>&1
             done
         fi
 
@@ -3642,6 +3656,11 @@ $_xkeen_v4_mangle_rules
 
             proto_match="-p $net"
             all_ports_proto_match="$proto_match"
+
+            if [ "$fakeip_redirect" = "on" ] && [ "$family" = "iptables" ]; then
+                set -- -d "$fakeip_range" -m conntrack ! --ctstate INVALID $proto_match $comment -j "$name_chain"
+                ipt -A PREROUTING "$@" >/dev/null 2>&1
+            fi
 
             for dscp in $dscp_proxy; do
                 set -- -m conntrack ! --ctstate INVALID $proto_match -m dscp --dscp "$dscp" $comment -j "$name_chain"
