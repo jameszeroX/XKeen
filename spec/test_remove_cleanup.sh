@@ -48,3 +48,20 @@ echo 'OK   package failure skips cleanup and success removes both balancer jobs'
     delete_geoipset_key && exit 1
     echo 'OK   GeoIPSET distinguishes missing sets, failed flush and file errors'
 )
+
+(
+    # shellcheck disable=SC1091
+    . "$root/scripts/_xkeen/02_install/07_install_register/03_register_cron.sh"
+    initd_cron="$work/S05crond"
+    echo old >"$initd_cron"
+    printf '# saved /opt/sbin/xkeen -ugi\n* * * * * /opt/sbin/xkeen -ugi\n' >"$work/root"
+    mv() { return 1; }
+    register_cron_initd && exit 1
+    update_cron_geofile_task && exit 1
+    [ "$(cat "$initd_cron")" = old ]
+    [ "$(wc -l < "$work/root")" -eq 2 ]
+    unset -f mv
+    update_cron_geofile_task
+    [ "$(cat "$work/root")" = '# saved /opt/sbin/xkeen -ugi' ]
+    echo 'OK   cron errors propagate and legacy cleanup keeps comments'
+)

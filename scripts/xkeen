@@ -478,17 +478,16 @@ while [ $# -gt 0 ]; do
                 auto_window_gap "true"
                 # Настраиваем автоматические обновления
                 choice_update_cron
-                update_cron_geofile_task
+                update_cron_geofile_task || exit 1
                 [ "$choice_geofile_cron_select" = "true" ] && smart_clear
                 choice_cron_time
-                install_cron
+                install_cron || exit 1
                 sleep 2
             fi
 
             # Создаем init для cron
             "$initd_dir/S05crond" stop >/dev/null 2>&1
-            [ -e "$initd_dir/S05crond" ] && rm -f "$initd_dir/S05crond"
-            register_cron_initd
+            register_cron_initd || exit 1
             "$initd_dir/S05crond" start >/dev/null 2>&1
 
             smart_clear
@@ -907,7 +906,7 @@ while [ $# -gt 0 ]; do
             chmod 700 "$xkeen_cfg" 2>/dev/null
             chmod 600 "$xkeen_config" 2>/dev/null
             choice_cancel_cron_select=true
-            update_cron_geofile_task
+            update_cron_geofile_task || exit 1
             smart_clear
             echo
 
@@ -1189,7 +1188,7 @@ while [ $# -gt 0 ]; do
             echo
             echo -e "  Создание или изменение задачи автообновления баз ${yellow}GeoFile/GeoIPSET${reset}"
             choice_update_cron
-            update_cron_geofile_task
+            update_cron_geofile_task || exit 1
             [ "$choice_geofile_cron_select" = "true" ] && smart_clear
             choice_cron_time
             if install_cron; then
@@ -1243,7 +1242,7 @@ while [ $# -gt 0 ]; do
             smart_clear
             echo
             echo -e "  Удаление задачи автообновления баз ${yellow}GeoFile/GeoIPSET${reset}"
-            delete_cron_geofile
+            delete_cron_geofile || exit 1
             logs_delete_cron_geofile_info_console
             echo
             delete_tmp
@@ -1389,7 +1388,7 @@ while [ $# -gt 0 ]; do
             smart_clear
             echo
             echo -e "  Удаление задачи автообновления баз ${yellow}GeoFile${reset}"
-            delete_cron_geofile
+            delete_cron_geofile || exit 1
             logs_delete_cron_geofile_info_console
 
             echo
@@ -1549,7 +1548,7 @@ while [ $# -gt 0 ]; do
             register_xkeen_initd
             create_xkeen_cfg
             choice_cancel_cron_select=true
-            update_cron_geofile_task
+            update_cron_geofile_task || exit 1
             smart_clear
             echo
 
@@ -1743,10 +1742,10 @@ while [ $# -gt 0 ]; do
 
         -dscp)    # Состояние DSCP
             smart_clear
-            "$initd_file" dscp
+            "$initd_file" dscp || xkeen_rc=1
             action=$(get_state_arg "$2")
             [ -n "$action" ] && shift
-            change_dscp_proxy "$action"
+            change_dscp_proxy "$action" || xkeen_rc=1
 
         ;;
 
