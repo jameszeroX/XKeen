@@ -166,24 +166,35 @@ sed -i \
     -e 's|https://github.com/jameszeroX/XKeen/blob/main/wiki/Forkinfo\.md|./forkinfo.md|g' \
     "$SRC/index.md" "$SRC/forkinfo.md"
 
-# (3a) Wiki extensionless wikilinks из dev/index.md и faq.md (на уровень выше guides/)
+# (3a) Wiki wikilinks из dev/index.md и faq.md (на уровень выше guides/)
 for f in "$SRC/dev/index.md" "$SRC/faq.md"; do
     sed -i \
         -e 's|](FAQ)|](../faq.md)|g' \
+        -e 's|](FAQ\.md)|](../faq.md)|g' \
         -e 's|](Home)|](../guides/Home.md)|g' \
+        -e 's|](Home\.md)|](../guides/Home.md)|g' \
         -e 's|](DNS-over-VLESS)|](../guides/DNS-over-VLESS.md)|g' \
+        -e 's|](DNS-over-VLESS\.md)|](../guides/DNS-over-VLESS.md)|g' \
         -e 's|](Маршрутизация-по-DSCP)|](../guides/Маршрутизация-по-DSCP.md)|g' \
+        -e 's|](Маршрутизация-по-DSCP\.md|](../guides/Маршрутизация-по-DSCP.md|g' \
         "$f"
 done
 
-# (3b) Wiki extensionless wikilinks из самих guides/*.md (siblings)
+# (3b) Wiki wikilinks из самих guides/*.md (siblings)
 for f in "$SRC"/guides/*.md; do
     [ -f "$f" ] || continue
     sed -i \
         -e 's|](FAQ)|](../faq.md)|g' \
+        -e 's|](FAQ\.md)|](../faq.md)|g' \
         -e 's|](Home)|](Home.md)|g' \
         -e 's|](DNS-over-VLESS)|](DNS-over-VLESS.md)|g' \
         -e 's|](Маршрутизация-по-DSCP)|](Маршрутизация-по-DSCP.md)|g' \
+        -e 's|](Configuration\.md)|](../configuration.md)|g' \
+        -e 's|](Configuration\.md#|](../configuration.md#|g' \
+        -e 's|](Knownissues\.md)|](../knownissues.md)|g' \
+        -e 's|](Knownissues\.md#|](../knownissues.md#|g' \
+        -e 's|](Forkinfo\.md)|](../forkinfo.md)|g' \
+        -e 's|](Forkinfo\.md#|](../forkinfo.md#|g' \
         "$f"
     # Сырые <img src="images/..."> → markdown ![alt](images/...): mkdocs сам
     # перепишет относительный путь под use_directory_urls и провалидирует файл
