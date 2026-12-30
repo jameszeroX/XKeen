@@ -5,7 +5,12 @@
 # install.sh — тоже standalone bootstrap-скрипт (curl | sh, модули ещё не на диске),
 # verify_install_sha256() в нём — урезанный дубликат verify_github_sha256() из
 # 00_fetch_with_mirrors.sh. Исключаем install.sh из анализа на дублирование кода
+#
+# 09_info_journal.sh — standalone-модуль журнала для S05xkeen, proxy.sh и
+# балансировщика (без CLI-импортов в NDM-хуках); _journal_strip() намеренно
+# дублирует awk-парсер JSONC из 01_info_common.sh.
 IgnorePatterns:
   - spec/**
   - scripts/_xkeen/02_install/07_install_register/04_register_init.sh
+  - scripts/_xkeen/01_info/09_info_journal.sh
   - install.sh
