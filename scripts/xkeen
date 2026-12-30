@@ -1980,26 +1980,43 @@ while [ $# -gt 0 ]; do
             [ $# -ge 2 ] && shift
             case "$_tb_act" in
                 add)
-                    _tb_ip="$2"; _tb_sec="${3:-900}"
+                    _tb_ip="$2"; _tb_sec="${3-900}"
                     [ -n "$_tb_ip" ] || { echo -e "  ${red}Ошибка${reset}: xkeen -temp-bypass add <ip> [seconds]"; xkeen_rc=1; break; }
                     shift
                     [ $# -ge 2 ] && shift
-                    case "$_tb_sec" in ''|*[!0-9]*) echo -e "  ${red}Ошибка${reset}: некорректный timeout: $_tb_sec"; xkeen_rc=1; break ;; esac
+                    case "$_tb_sec" in
+                        ''|0*|*[!0-9]*) _tb_sec_ok=0 ;;
+                        *) _tb_sec_ok=1 ;;
+                    esac
+                    if [ "$_tb_sec_ok" = 0 ] || ! [ "$_tb_sec" -le 2147483 ] 2>/dev/null; then
+                        echo "  Некорректный timeout: $_tb_sec (1–2147483 с)"
+                        xkeen_rc=1; break
+                    fi
                     ipset create temp_exclude hash:ip family inet timeout 0 -exist 2>/dev/null || {
                         echo -e "  ${red}Ошибка${reset}: ядро не поддерживает ipset timeout"
                         xkeen_rc=1; break
                     }
+                    _tb_found=0
+                    for _t in nat mangle; do
+                        _tb_rules=$(iptables -w -t "$_t" -S 2>/dev/null) || {
+                            echo "  Ошибка чтения таблицы $_t"
+                            xkeen_rc=1; break 2
+                        }
+                        printf '%s\n' "$_tb_rules" | grep -qx -- '-N xkeen' || continue
+                        _tb_found=1
+                        for _dir in src dst; do
+                            iptables -w -t "$_t" -C xkeen -m set --match-set temp_exclude "$_dir" -m comment --comment xkeen_rule -j RETURN >/dev/null 2>&1 || \
+                            iptables -w -t "$_t" -I xkeen 1 -m set --match-set temp_exclude "$_dir" -m comment --comment xkeen_rule -j RETURN || {
+                                echo "  Ошибка добавления правила $_t/xkeen ($_dir)"
+                                xkeen_rc=1; break 3
+                            }
+                        done
+                    done
+                    [ "$_tb_found" = 1 ] || { echo "  Цепочка xkeen не найдена"; xkeen_rc=1; break; }
                     if ! ipset add temp_exclude "$_tb_ip" timeout "$_tb_sec" -exist 2>/dev/null; then
                         echo -e "  ${red}Ошибка${reset}: некорректный IPv4 адрес: $_tb_ip"
                         xkeen_rc=1; break
                     fi
-                    for _t in nat mangle; do
-                        iptables -w -t "$_t" -nL xkeen >/dev/null 2>&1 || continue
-                        for _dir in src dst; do
-                            iptables -w -t "$_t" -C xkeen -m set --match-set temp_exclude "$_dir" -m comment --comment xkeen_rule -j RETURN >/dev/null 2>&1 || \
-                            iptables -w -t "$_t" -I xkeen 2 -m set --match-set temp_exclude "$_dir" -m comment --comment xkeen_rule -j RETURN >/dev/null 2>&1 || :
-                        done
-                    done
                     echo -e "  ${green}Добавлено${reset}: $_tb_ip в temp_exclude на ${_tb_sec}с"
                 ;;
                 del)
