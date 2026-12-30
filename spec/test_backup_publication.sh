@@ -9,6 +9,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT INT TERM
 . /repo/scripts/_xkeen/04_tools/06_tools_backups/02_backups_configs_xray.sh
 . /repo/scripts/_xkeen/04_tools/06_tools_backups/02_backups_configs_mihomo.sh
+backups_dir_warn() { :; }
+backups_rotate() { touch "$work/rotated"; }
 cp() {
     if [ "$copy_failure" = true ]; then
         for destination do :; done
@@ -59,5 +61,9 @@ check 'XKeen partial backup is not published' "$rc:$([ -e "$backups_dir/20990101
 copy_failure=false
 backup_xkeen >/dev/null
 check 'XKeen complete layout published' "$(cat "$backups_dir/20990101_xkeen_v2.1/_xkeen/import.sh"):$(cat "$backups_dir/20990101_xkeen_v2.1/xkeen")" module:wrapper
+rm -f "$work/rotated" "$install_dir/.xkeen/import.sh"
+current_datetime=20990102
+backup_xkeen >/dev/null; rc=$?
+check 'incomplete backup never reaches rotation' "$rc:$([ -e "$work/rotated" ] && echo yes || echo no)" 1:no
 printf '\n=== passed: %s, failed: %s ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

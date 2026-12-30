@@ -7,7 +7,7 @@ backup_configs_xray() {
     backup_tmp_dir=$(mktemp -d "$backups_dir/.backup-XXXXXX") || return 1
 
     if cp -r "$xray_conf_dir"/. "$backup_tmp_dir/" &&
-       find "$backup_tmp_dir" -type f 2>/dev/null | grep -q . &&
+       find "$backup_tmp_dir" -type f -size +0c 2>/dev/null | grep -q . &&
        [ ! -e "$backup_configs_dir" ] &&
        mv "$backup_tmp_dir" "$backup_configs_dir"; then
         echo -e "  Резервная копия конфигурации Xray создана: ${yellow}$backup_filename${reset}"
