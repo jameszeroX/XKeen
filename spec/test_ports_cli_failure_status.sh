@@ -67,6 +67,8 @@ done
     confirm_deletion() { return 1; }
     apply_port_change del_ports_donor 1234 >/dev/null || exit 1
     apply_port_change del_ports_donor 9999 >/dev/null || exit 1
+    apply_port_change add_ports_donor 2345 99999 >/dev/null && exit 1
+    apply_port_change del_ports_donor 1234 99999 >/dev/null && exit 1
     sed() {
         for last do :; done
         [ "$last" = "$file_port_proxying" ] && return 1

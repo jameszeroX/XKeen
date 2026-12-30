@@ -34,7 +34,7 @@ write_ports_file() {
 
 # Функция нормализации портов
 normalize_ports() {
-    echo "$1" | tr ',' '\n' | awk '
+    echo "$1" | tr ',' '\n' | awk -v strict="${2:-0}" '
     function valid(p) {
         return (p ~ /^[0-9]+$/ && p >= 1 && p <= 65535)
     }
@@ -49,6 +49,7 @@ normalize_ports() {
 
         if (n == 1) {
             if (valid(a[1])) ports[a[1]]
+            else if (strict) invalid=1
         }
 
         else if (n == 2) {
@@ -63,11 +64,12 @@ normalize_ports() {
                 }
 
                 ports[start ":" end]
-            }
-        }
+            } else if (strict) invalid=1
+        } else if (strict) invalid=1
     }
 
     END {
+        if (invalid) exit
         for (p in ports)
             print p
     }
@@ -172,7 +174,7 @@ add_ports_donor() {
   Приоритет у портов проксирования, порты исключения будут проигнорированы"
     fi
 
-    new_ports=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')")
+    new_ports=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')" 1)
     [ -z "$new_ports" ] && {
         echo -e "  ${red}Ошибка${reset}: указаны некорректные порты"
         return 1
@@ -191,7 +193,7 @@ add_ports_donor() {
 
 # Функция удаления портов проксирования
 del_ports_donor() {
-    ports_to_del=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')")
+    ports_to_del=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')" 1)
     if [ $# -gt 0 ] && [ -n "$*" ] && [ -z "$ports_to_del" ]; then
         echo -e "  ${red}Ошибка${reset}: указаны некорректные порты"
         return 1
@@ -244,7 +246,7 @@ add_ports_exclude() {
   Приоритет у портов проксирования, порты исключения будут проигнорированы"
     fi
 
-    new_ports=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')")
+    new_ports=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')" 1)
     [ -z "$new_ports" ] && {
         echo -e "  ${red}Ошибка${reset}: указаны некорректные порты"
         return 1
@@ -262,7 +264,7 @@ add_ports_exclude() {
 
 # Функция удаления портов, исключённых из проксирования
 del_ports_exclude() {
-    ports_to_del=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')")
+    ports_to_del=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')" 1)
     if [ $# -gt 0 ] && [ -n "$*" ] && [ -z "$ports_to_del" ]; then
         echo -e "  ${red}Ошибка${reset}: указаны некорректные порты"
         return 1
@@ -332,16 +334,16 @@ migrate_ports_from_initd() {
         [ -f "$f" ] && { legacy_initd="$f"; break; }
     done
 
-    [ -n "$legacy_initd" ] || return
+    [ -n "$legacy_initd" ] || return 0
 
     # Читаем старые значения
     port_donor_val=$(
-        awk -F= '/^port_donor=/{print $2; exit}' "$legacy_initd" | tr -d '"'
-    )
+        awk -F= '/^port_donor=/{gsub(/"/, "", $2); print $2; exit}' "$legacy_initd"
+    ) || return 1
 
     port_exclude_val=$(
-        awk -F= '/^port_exclude=/{print $2; exit}' "$legacy_initd" | tr -d '"'
-    )
+        awk -F= '/^port_exclude=/{gsub(/"/, "", $2); print $2; exit}' "$legacy_initd"
+    ) || return 1
 
     port_donor_val=$(normalize_ports "$port_donor_val")
     port_exclude_val=$(normalize_ports "$port_exclude_val")
@@ -354,10 +356,7 @@ migrate_ports_from_initd() {
         combined=$(normalize_ports "$current_proxy,$port_donor_val")
 
         if [ "$combined" != "$current_proxy" ]; then
-            tmpfile="${file_port_proxying}.tmp.$$"
-            echo "# XKeen port proxying list (migrated)" > "$tmpfile"
-            echo "$combined" | tr ',' '\n' >> "$tmpfile"
-            mv "$tmpfile" "$file_port_proxying"
+            write_ports_file "$file_port_proxying" "$combined" || return 1
         fi
     fi
 
@@ -369,10 +368,7 @@ migrate_ports_from_initd() {
         combined=$(normalize_ports "$current_exclude,$port_exclude_val")
 
         if [ "$combined" != "$current_exclude" ]; then
-            tmpfile="${file_port_exclude}.tmp.$$"
-            echo "# XKeen port exclude list (migrated)" > "$tmpfile"
-            echo "$combined" | tr ',' '\n' >> "$tmpfile"
-            mv "$tmpfile" "$file_port_exclude"
+            write_ports_file "$file_port_exclude" "$combined" || return 1
         fi
     fi
 }
