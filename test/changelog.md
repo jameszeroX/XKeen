@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-30 12:58:12 MSK)
+
+Сборка из [`46995b9`](https://github.com/jameszeroX/XKeen/commit/46995b9ef513dad103dbe27e469be688598d05af).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/ab1c64c984c199c2e6b761274998f093339af3be/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`364cc77...46995b9`](https://github.com/jameszeroX/XKeen/compare/364cc77e9911c28d9c0f57d752e929cbde0e103d...46995b9ef513dad103dbe27e469be688598d05af).
+
+###### Коммиты
+
+- fix(logging): do not fall back to syslog on file write errors ([`46995b9`](https://github.com/jameszeroX/XKeen/commit/46995b9ef513dad103dbe27e469be688598d05af)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-29 21:18:49 MSK)
 
 Сборка из [`c125f90`](https://github.com/jameszeroX/XKeen/commit/c125f9094f271e50d786ecc037c8eca6889cbb0d).
