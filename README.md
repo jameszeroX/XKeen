@@ -16,17 +16,39 @@
 > **XKeen** — утилита для выборочной маршрутизации сетевого трафика через прокси-ядра **Xray** и **Mihomo** на роутерах **Keenetic**/**Netcraze**. Позволяет прозрачно направлять TCP/UDP-трафик только выбранных клиентов, не затрагивая остальную сеть.
 
 <p align="center">
-  <a href="https://github.com/jameszeroX/XKeen/wiki/Порядок-установки">Установка</a> ·
-  <a href="https://github.com/jameszeroX/XKeen/wiki/Конфигурационный-файл">Конфиг xkeen.json</a> ·
-  <a href="https://github.com/jameszeroX/XKeen/wiki/XKeen-modes">Режимы работы</a> ·
-  <a href="./docs/commands.md">Справочник команд</a> ·
-  <a href="https://github.com/jameszeroX/XKeen/wiki/FAQ">FAQ</a> ·
-  <a href="./docs/README.md">Для разработчиков</a>
+  <a href="./wiki/Home.md"><strong>Wiki (все разделы)</strong></a> ·
+  <a href="./wiki/Порядок-установки.md">Установка</a> ·
+  <a href="./wiki/DNS-over-VLESS.md">DNS-over-VLESS</a> ·
+  <a href="./wiki/Маршрутизация-по-DSCP.md">DSCP / xkeen_full</a> ·
+  <a href="./wiki/XKeen-modes.md">Режимы работы</a> ·
+  <a href="./wiki/Конфигурационный-файл.md">xkeen.json</a> ·
+  <a href="./docs/commands.md">Команды</a> ·
+  <a href="./wiki/FAQ.md">FAQ</a>
 </p>
 
 > [!IMPORTANT]
 > XKeen **не является VPN или прокси-сервисом** и не предоставляет доступ к заблокированным ресурсам.
 > Утилита не содержит средств подключения к прокси-серверам, не предоставляет серверы, подписки или готовые ключи и сама к серверам не подключается. XKeen работает исключительно внутри роутера: управляет его межсетевым экраном и маршрутизацией, определяя, **какой трафик** и **каких клиентов** передать ядру Xray или Mihomo.
+
+---
+
+## Wiki и документация
+
+> Вся документация собрана в разделе **[Wiki (главная страница)](./wiki/Home.md)** (также доступна на [GitHub Wiki](https://github.com/jameszeroX/XKeen/wiki)).
+
+| Раздел | О чём |
+| --- | --- |
+| [Порядок установки](./wiki/Порядок-установки.md) | Подготовка Entware и пошаговая установка XKeen |
+| [Режимы работы](./wiki/XKeen-modes.md) | Сравнение TProxy, Hybrid, Redirect, Other и нюансы 443 порта |
+| [DNS-over-VLESS](./wiki/DNS-over-VLESS.md) | Проксирование DNS через VLESS для Xray и Mihomo + настройка VPS |
+| [Маршрутизация по DSCP](./wiki/Маршрутизация-по-DSCP.md) | Метки DSCP 61/62/63 и политика `xkeen_full` |
+| [Конфигурационный файл `xkeen.json`](./wiki/Конфигурационный-файл.md) | Все параметры `xkeen.json` с примером |
+| [Настройки возможностей](./wiki/Configuration.md) | Политики, DNS, IPSET, PBR, балансировщик, OffLine и др. |
+| [FAQ](./wiki/FAQ.md) | Ответы на частые вопросы (несколько провайдеров, `xkeen_full`, SOCKS5) |
+| [Известные проблемы](./wiki/Knownissues.md) | Актуальные ограничения, обходные пути и что исправлено |
+| [Справочник команд `xkeen`](./docs/commands.md) | Полный список флагов и переменных окружения |
+| [Журнал службы](./docs/service-journal.md) | Логирование в `syslog`, файл или отключение |
+| [Для разработчиков](./docs/README.md) | Архитектура, пути на роутере, CI/релизы, правила правки |
 
 ---
 
@@ -105,22 +127,6 @@ sh -c "$(curl -sSL https://raw.githubusercontent.com/jameszeroX/XKeen/main/insta
 ```
 
 Подробная пошаговая инструкция — в **[Порядке установки](https://github.com/jameszeroX/XKeen/wiki/Порядок-установки)**.
-
----
-
-## Документация
-
-| Раздел | Описание |
-| --- | --- |
-| [Порядок установки](https://github.com/jameszeroX/XKeen/wiki/Порядок-установки) | Подготовка Entware и установка XKeen |
-| [Режимы работы](https://github.com/jameszeroX/XKeen/wiki/XKeen-modes) | TProxy, Hybrid, Redirect, Other и нюансы 443 порта |
-| [Конфигурационный файл `xkeen.json`](https://github.com/jameszeroX/XKeen/wiki/Конфигурационный-файл) | Все параметры `xkeen.json` с примером |
-| [Настройки возможностей](https://github.com/jameszeroX/XKeen/wiki/Configuration) | Политики, DNS, IPSET, PBR, балансировщик, OffLine и др. |
-| [Справочник команд `xkeen`](./docs/commands.md) | Полный список флагов и переменных окружения |
-| [Журнал службы](./docs/service-journal.md) | Логирование в `syslog`, файл или отключение |
-| [Диагностика и устранение проблем](https://github.com/jameszeroX/XKeen/wiki/Диагностика-и-устранение-проблем) | Чеклист: нет интернета, UDP, сайты, `service.log` и `xkeen -diag` |
-| [Известные проблемы](https://github.com/jameszeroX/XKeen/wiki/Knownissues) | Известные ограничения и способы обхода |
-| [Документация для разработчиков](./docs/README.md) | Архитектура, пути на роутере, CI/релизы, правила правки |
 
 ---
 
