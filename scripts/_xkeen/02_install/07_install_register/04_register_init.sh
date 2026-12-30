@@ -3794,6 +3794,7 @@ USER_POLICIES_EOF
     # (см. комментарий у открывающего `if pidof`), включая ~700 строк
     # full-rebuild-функций, определённых раньше этой точки.
     _xkeen_rules_intact() {
+        _xkeen_cache_ready || return 1
         [ -n "$_xkeen_hook_tables" ] || return 1
         if [ "$iptables_supported" = "true" ]; then
             _xkeen_family_intact iptables || return 1
@@ -3887,7 +3888,7 @@ USER_POLICIES_EOF
         _xkeen_cache_valid
     }
 
-    if [ -n "$_xkeen_cur_wan" ] && _xkeen_cache_ready && [ "$_xkeen_cur_wan" = "$_xkeen_prev_wan" ] && _xkeen_rules_intact; then
+    if [ -n "$_xkeen_cur_wan" ] && [ "$_xkeen_cur_wan" = "$_xkeen_prev_wan" ] && _xkeen_rules_intact; then
         # IP тот же, цепочки целы: deny-MAC обновляется и для schedule.d —
         # здесь curl под lock только мешает соседним событиям NDM.
         [ "$iptables_supported" = "true" ] && _xkeen_refill_geo_if_empty geo_exclude "$ru_exclude_ipv4" inet
@@ -3897,7 +3898,7 @@ USER_POLICIES_EOF
         exit 0
     fi
 
-    if _xkeen_cache_ready && _xkeen_rules_intact; then
+    if _xkeen_rules_intact; then
         [ "$iptables_supported" = "true" ] && configure_route 4
         [ "$ip6tables_supported" = "true" ] && configure_route 6
         [ -n "$_xkeen_cur_wan" ] && printf '%s' "$_xkeen_cur_wan" > "$_xkeen_wan_state"
