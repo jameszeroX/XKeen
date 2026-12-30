@@ -5576,7 +5576,6 @@ proxy_start() {
                                 echo -e "  ${green}Выполняется очистка${reset} правил прозрачного проксирования"
                                 log_router "err" "Ядро $core_title аварийно завершилось после запуска"
                                 emergency_clear
-                                _run_user_hook on_failure core_exit
                                 if [ "$killswitch" = "on" ]; then
                                     if [ -f "$xkeen_rundir/ks.hold" ]; then
                                         echo -e "  ${red}Kill-switch активен${reset}: трафик политик XKeen заблокирован до явного ${yellow}stop${reset}/${yellow}start${reset}"
@@ -5584,6 +5583,7 @@ proxy_start() {
                                         echo -e "  ${yellow}Kill-switch${reset} не удалось установить: трафик политик XKeen ${red}не заблокирован${reset}"
                                     fi
                                 fi
+                                _run_user_hook on_failure core_exit
                                 printf '\n~ # '
                             fi
                         ) &
