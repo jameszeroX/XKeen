@@ -3329,6 +3329,10 @@ $_xkeen_v4_mangle_rules
         esac
 
         ipt -I "$chain" 1 -m set --match-set "$geo_set" dst -m set ! --match-set "$override_set" dst $comment -j RETURN >/dev/null 2>&1
+        if [ "$family" = "iptables" ] && ipset list temp_exclude -t >/dev/null 2>&1; then
+            ipt -I "$chain" 1 -m set --match-set temp_exclude src $comment -j RETURN >/dev/null 2>&1
+            ipt -I "$chain" 1 -m set --match-set temp_exclude dst $comment -j RETURN >/dev/null 2>&1
+        fi
     }
 
     add_reply_return() {
