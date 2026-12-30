@@ -125,7 +125,8 @@ install_mihomo() {
         return 1
     fi
 
-    rm -f "$install_dir/mihomo_bak"
+    # При обновлении работающего ядра прежнее хранится, пока новое не запустится
+    [ "$core_keep_backup" = "true" ] || rm -f "$install_dir/mihomo_bak"
     echo
 
     rm -rf "$mtmp_dir"
