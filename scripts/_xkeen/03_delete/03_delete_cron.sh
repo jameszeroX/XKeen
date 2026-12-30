@@ -1,5 +1,11 @@
 # Функция для удаления cron задачи для GeoFile
 delete_cron_geofile() {
+    (
+    mkdir -p "$cron_dir" || exit 1
+    lock="$cron_dir/.xkeen-cron.lock"
+    mkdir "$lock" 2>/dev/null || { echo "  crontab занят" >&2; exit 1; }
+    trap 'rmdir "$lock"' EXIT
+    trap 'exit 1' HUP INT TERM
     if [ -f "$cron_dir/$cron_file" ]; then
         write_tmp="$cron_dir/${cron_file}.tmp.$$"
         # install_dir - SSoT из 01_info_variable.sh, подключается раньше через import.sh
@@ -11,4 +17,5 @@ delete_cron_geofile() {
             return 1
         fi
     fi
+    )
 }
