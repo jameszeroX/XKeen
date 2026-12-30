@@ -3176,8 +3176,11 @@ if proxy_status; then
         # Neither token may be copied into conntrack by a save-mark rule.
         _xkeen_v4_mangle_rules=$(printf '%s' "$_xkeen_v4_mangle_rules" |
             sed 's/ -j CONNMARK / -m mark ! --mark 0x584b0044\/0xfffffff7 -m mark ! --mark 0x584b4400\/0xffffff00 -j CONNMARK /') || return 1
-        local _ppe_rules=""
-        if iptables -w -t mangle -j PPE --help >/dev/null 2>&1; then
+        local _ppe_rules="" _fastnat_state=""
+        if [ -r /proc/sys/net/netfilter/nf_conntrack_fastnat ]; then
+            read -r _fastnat_state < /proc/sys/net/netfilter/nf_conntrack_fastnat 2>/dev/null || true
+        fi
+        if [ "$_fastnat_state" != "0" ] && iptables -w -t mangle -j PPE --help >/dev/null 2>&1; then
             _ppe_rules=$(printf '%s\n' "$renew_clients" | awk -v tag="$comment_tag" '
                 NF >= 2 { print "-A PREROUTING -i " $2 " -s " $1 " -m comment --comment " tag " -j PPE" }
             ')
