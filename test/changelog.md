@@ -1,5 +1,25 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-30 13:42:35 MSK)
+
+Сборка из [`b272cfa`](https://github.com/jameszeroX/XKeen/commit/b272cfa83b1cf6e719c8faa1c38aeb223b93c362).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/a545499e5a1c86aacfbfe48696d3b9d211383a8a/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`ab1c64c...b272cfa`](https://github.com/jameszeroX/XKeen/compare/ab1c64c984c199c2e6b761274998f093339af3be...b272cfa83b1cf6e719c8faa1c38aeb223b93c362).
+
+###### Коммиты
+
+- feat(netfilter): add opt-in IPv4 client guard during NDM rebuilds ([`7eae31e`](https://github.com/jameszeroX/XKeen/commit/7eae31ec8355461aacafdf2d88ce4edf57085a90)) — rangerxxyy
+- feat(netfilter): preserve direct, ipset, dscp 61/62 and LAN routes under strict killswitch ([`3f2027a`](https://github.com/jameszeroX/XKeen/commit/3f2027a62a784fcc0f9fff487cf3bfb46a806006)) — rangerxxyy
+- fix(netfilter): scope Direct rules by policy mark, handle user_policies include ports and non-WAN LAN subnets ([`f968e2f`](https://github.com/jameszeroX/XKeen/commit/f968e2fe3ea712b3deef1fe895f47c2e21451b6f)) — rangerxxyy
+- fix(netfilter): isolate per-policy Direct tokens, add connmark fallback, exclude all WAN devs ([`34f7683`](https://github.com/jameszeroX/XKeen/commit/34f768384f034b588f662ef986fa933e41f0e449)) — rangerxxyy
+- fix(netfilter): run _renew_sync after resolve_user_policies and include routes in cache key ([`b05825d`](https://github.com/jameszeroX/XKeen/commit/b05825df97fca28c9036a08632252959f9e84321)) — rangerxxyy
+- perf(netfilter): reuse static cache checks and skip absent strict_killswitch ([`b92d43d`](https://github.com/jameszeroX/XKeen/commit/b92d43d79229825f92b04dcd6ddc5ec66c8385f4)) — rangerxxyy
+- fix(netfilter): isolate renew-guard placement for clean cross-PR merges ([`b272cfa`](https://github.com/jameszeroX/XKeen/commit/b272cfa83b1cf6e719c8faa1c38aeb223b93c362)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-30 12:58:12 MSK)
 
 Сборка из [`46995b9`](https://github.com/jameszeroX/XKeen/commit/46995b9ef513dad103dbe27e469be688598d05af).
