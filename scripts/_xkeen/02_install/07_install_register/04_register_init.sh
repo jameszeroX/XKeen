@@ -3134,13 +3134,13 @@ if proxy_status; then
         [ -n "$renew_clients" ] || return 0
         local direct wan_devs lan_nets
         wan_devs=$(ip -4 route show table all default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}' | sort -u)
-        lan_nets=$(ip -4 route show proto kernel scope link 2>/dev/null | awk -v w="$wan_devs" '
+        lan_nets=$(ip -4 route show table main 2>/dev/null | awk -v w="$wan_devs" '
             BEGIN { n=split(w, a, "\n"); for(i=1;i<=n;i++) if(a[i]!="") is_wan[a[i]]=1 }
-            $1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/ {
+            $1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/ && $1 != "0.0.0.0/0" {
                 dev=""
                 for(i=1;i<=NF;i++) if($i=="dev"){dev=$(i+1); break}
                 if(dev!="" && !is_wan[dev]) print $1
-            }')
+            }' | sort -u)
         direct=$(printf '%s\n%s\n%s\n' "$_xkeen_v4_nat_rules" "===mangle===" "$_xkeen_v4_mangle_rules" |
             awk -v clients="$renew_clients" -v chain="$name_chain" -v tag="$comment_tag" \
                 -v force="$dscp_force_proxy" -v full="$policy_mark_full" -v mode="$mode_proxy" -v tmark="$table_mark" \
@@ -3247,7 +3247,14 @@ if proxy_status; then
         # Neither token may be copied into conntrack by a save-mark rule.
         _xkeen_v4_mangle_rules=$(printf '%s' "$_xkeen_v4_mangle_rules" |
             sed 's/ -j CONNMARK / -m mark ! --mark 0x584b0044\/0xfffffff7 -m mark ! --mark 0x584b4400\/0xffffff00 -j CONNMARK /') || return 1
-        _xkeen_v4_mangle_rules="$direct
+        local _ppe_rules=""
+        if iptables -w -t mangle -j PPE --help >/dev/null 2>&1; then
+            _ppe_rules=$(printf '%s\n' "$renew_clients" | awk -v tag="$comment_tag" '
+                NF >= 2 { print "-A PREROUTING -i " $2 " -s " $1 " -m comment --comment " tag " -j PPE" }
+            ')
+        fi
+        _xkeen_v4_mangle_rules="${_ppe_rules:+$_ppe_rules
+}$direct
 $_xkeen_v4_mangle_rules
 "
     }
@@ -3893,6 +3900,16 @@ USER_POLICIES_EOF
         fi
         all_marks=$(printf '%s\n' $all_marks | awk 'NF && !seen[$0]++' | tr '\n' ' ')
 
+        if [ -n "$renew_clients" ] && [ "$family" = "iptables" ]; then
+            all_marks="$all_marks 0x584b004c 0x584b0044"
+            if [ -n "${renew_policy_direct:-}" ]; then
+                _rpd_marks=$(printf '%s\n' "$renew_policy_direct" | awk 'NF>=3 && $3 != "" {print $3}')
+                all_marks="$all_marks $_rpd_marks"
+            fi
+        fi
+
+        all_marks=$(printf '%s\n' $all_marks | awk 'NF && !seen[$0]++')
+
         for mark in $all_marks; do
             mark=$(echo "$mark" | tr -d ' \r\n')
             [ -z "$mark" ] && continue
@@ -4048,7 +4065,7 @@ USER_POLICIES_EOF
 
     _xkeen_cache_key() {
         if [ -n "$renew_clients" ]; then
-            { cat "$0"; ip -4 route show table all default 2>/dev/null; ip -4 route show proto kernel scope link 2>/dev/null; } | md5sum 2>/dev/null | awk '{print $1}'
+            { cat "$0"; ip -4 route show table all default 2>/dev/null; ip -4 route show table main 2>/dev/null; } | md5sum 2>/dev/null | awk '{print $1}'
         else
             md5sum "$0" 2>/dev/null | awk '{print $1}'
         fi
