@@ -2,9 +2,10 @@
 read_ports_file() {
     file="$1"
 
-    [ -f "$file" ] || return
+    [ -e "$file" ] || return 0
+    [ -f "$file" ] || return 1
 
-    raw_ports=$(sed -e 's/\r$//' -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$file" | tr '\n' ',')
+    raw_ports=$(sed -e 's/\r$//' -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$file") || return 1
     normalize_ports "$raw_ports"
 }
 
@@ -25,6 +26,9 @@ write_ports_file() {
         rm -f "$tmpfile"
         return 1
     fi
+    # Признак для apply_port_change в scripts/xkeen.
+    # shellcheck disable=SC2034
+    _ports_published=1
     return 0
 }
 
@@ -162,7 +166,8 @@ add_ports_donor() {
         return 1
     }
 
-    if [ -n "$(read_ports_file "$file_port_exclude")" ]; then
+    other_ports=$(read_ports_file "$file_port_exclude") || return 1
+    if [ -n "$other_ports" ]; then
         echo -e "  ${yellow}Внимание${reset}: вы добавляете порты проксирования, но уже заданы порты исключения
   Приоритет у портов проксирования, порты исключения будут проигнорированы"
     fi
@@ -172,7 +177,7 @@ add_ports_donor() {
         echo -e "  ${red}Ошибка${reset}: указаны некорректные порты"
         return 1
     }
-    current_ports=$(read_ports_file "$file_port_proxying")
+    current_ports=$(read_ports_file "$file_port_proxying") || return 1
     current_ports=$(normalize_ports "$current_ports")
     all_ports=$(merge_ports_lists "$current_ports" "$new_ports")
     all_ports=$(ensure_web_ports "$all_ports")
@@ -191,7 +196,7 @@ del_ports_donor() {
         echo -e "  ${red}Ошибка${reset}: указаны некорректные порты"
         return 1
     fi
-    current_ports=$(read_ports_file "$file_port_proxying")
+    current_ports=$(read_ports_file "$file_port_proxying") || return 1
 
     [ -z "$current_ports" ] && {
         echo -e "  ${yellow}Список портов пуст${reset}"
@@ -233,7 +238,8 @@ add_ports_exclude() {
         return 1
     }
 
-    if [ -n "$(read_ports_file "$file_port_proxying")" ]; then
+    other_ports=$(read_ports_file "$file_port_proxying") || return 1
+    if [ -n "$other_ports" ]; then
         echo -e "  ${yellow}Внимание${reset}: вы добавляете порты исключения, но уже заданы порты проксирования
   Приоритет у портов проксирования, порты исключения будут проигнорированы"
     fi
@@ -243,7 +249,7 @@ add_ports_exclude() {
         echo -e "  ${red}Ошибка${reset}: указаны некорректные порты"
         return 1
     }
-    current_ports=$(read_ports_file "$file_port_exclude")
+    current_ports=$(read_ports_file "$file_port_exclude") || return 1
     current_ports=$(normalize_ports "$current_ports")
     all_ports=$(merge_ports_lists "$current_ports" "$new_ports")
     if ! write_ports_file "$file_port_exclude" "$all_ports"; then
@@ -261,7 +267,7 @@ del_ports_exclude() {
         echo -e "  ${red}Ошибка${reset}: указаны некорректные порты"
         return 1
     fi
-    current_ports=$(read_ports_file "$file_port_exclude")
+    current_ports=$(read_ports_file "$file_port_exclude") || return 1
 
     [ -z "$current_ports" ] && {
         echo -e "  ${yellow}Список портов пуст${reset}"
@@ -343,7 +349,7 @@ migrate_ports_from_initd() {
     # Миграция port_donor
     if [ -n "$port_donor_val" ]; then
 
-        current_proxy=$(normalize_ports "$(read_ports_file "$file_port_proxying")")
+        current_proxy=$(read_ports_file "$file_port_proxying") || return 1
 
         combined=$(normalize_ports "$current_proxy,$port_donor_val")
 
@@ -358,7 +364,7 @@ migrate_ports_from_initd() {
     # Миграция port_exclude
     if [ -n "$port_exclude_val" ]; then
 
-        current_exclude=$(normalize_ports "$(read_ports_file "$file_port_exclude")")
+        current_exclude=$(read_ports_file "$file_port_exclude") || return 1
 
         combined=$(normalize_ports "$current_exclude,$port_exclude_val")
 

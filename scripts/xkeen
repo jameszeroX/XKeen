@@ -25,10 +25,11 @@ add_chmod_init() {
 }
 
 apply_port_change() {
-    local _port_change
+    local _port_change _ports_published=0
     _port_change="$1"
     shift
     "$_port_change" "$@" || return 1
+    [ "$_ports_published" = 1 ] || return 0
     sleep 2
     add_chmod_init
     if is_proxy_running; then
