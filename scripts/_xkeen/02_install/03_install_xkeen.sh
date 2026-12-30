@@ -21,12 +21,13 @@ install_xkeen() {
             return 1
         }
         if ! tar -xzf "$xkeen_archive" -C "$stage_dir" \
-            || [ ! -f "$stage_dir/xkeen" ] || [ ! -d "$stage_dir/_xkeen" ]; then
-            echo -e "  ${red}Ошибка${reset}: В архиве XKeen нет ожидаемых xkeen/_xkeen"
+            || [ ! -s "$stage_dir/xkeen" ] || [ ! -s "$stage_dir/_xkeen/import.sh" ] \
+            || ! sh -n "$stage_dir/xkeen" || ! sh -n "$stage_dir/_xkeen/import.sh" \
+            || ! chmod +x "$stage_dir/xkeen"; then
+            echo -e "  ${red}Ошибка${reset}: Не удалось подготовить xkeen и _xkeen/import.sh"
             rm -rf "$stage_dir" "$xkeen_archive"
             return 1
         fi
-        chmod +x "$stage_dir/xkeen"
         if ! mv "$stage_dir/xkeen" "$install_dir/xkeen.new"; then
             rm -rf "$stage_dir"
             return 1
