@@ -3557,7 +3557,17 @@ $_xkeen_v4_mangle_rules
 
         # Определяем таблицу маршрутизации
         if [ -n "$policy_mark" ]; then
-            policy_table=$(ip -"$ip_version" rule show | awk -v policy="$policy_mark" '$0 ~ policy && /lookup/ && !/blackhole/ {print $(NF); exit}')
+            policy_table=$(ip -"$ip_version" rule show | awk -v policy="$policy_mark" '
+                function norm(v) { v=tolower(v); sub(/^0x0*/, "", v); return "x" v }
+                !/blackhole/ {
+                    mark=table=""
+                    for (j=1; j<NF; j++) {
+                        if ($j=="fwmark") mark=$(j+1)
+                        if ($j=="lookup") table=$(j+1)
+                    }
+                    sub(/\/.*/, "", mark)
+                    if (mark!="" && table!="" && norm(mark)==norm(policy)) {print table; exit}
+                }')
         fi
         source_table="${policy_table:-main}"
 
