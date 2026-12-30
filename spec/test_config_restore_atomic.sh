@@ -30,6 +30,12 @@ for core in xray mihomo; do
     printf 'current-hidden\n' > "$live_dir/.secret"
     xray_conf_dir=$live_dir
     mihomo_conf_dir=$live_dir
+    mkdir "$backups_dir/20260102_configs_$core"
+    : > "$backups_dir/20260102_configs_$core/config.json"
+    "restore_backup_configs_$core" >/dev/null 2>&1; rc=$?
+    check "$core rejects a zero-byte backup" "$rc" 1
+    check "$core keeps the working config" "$(cat "$live_dir/visible.json")" current-visible
+    rm -rf "$backups_dir/20260102_configs_$core"
 
     "restore_backup_configs_$core" >/dev/null 2>&1; rc=$?
     check "$core restore returns success" "$rc" 0

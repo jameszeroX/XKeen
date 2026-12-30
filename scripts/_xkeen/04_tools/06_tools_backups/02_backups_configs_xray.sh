@@ -86,7 +86,7 @@ restore_backup_configs_xray() {
     done
 
     if [ -n "$latest_backup" ]; then
-        if ! find "$latest_backup" -type f 2>/dev/null | grep -q .; then
+        if ! find "$latest_backup" -type f -size +0c 2>/dev/null | grep -q .; then
             echo -e "  ${red}Ошибка:${reset} Резервная копия пуста: $latest_backup"
             return 1
         fi
