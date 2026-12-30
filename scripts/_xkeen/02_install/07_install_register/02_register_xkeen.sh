@@ -17,6 +17,10 @@ register_xkeen_list() {
     [ -d "$register_dir" ] || return 1
     [ ! -e "$list_tmp" ] || return 1
 
+    # Сохраняем права прежнего списка при публикации через mv.
+    if [ -f "$register_dir/xkeen.list" ]; then
+        cp -p "$register_dir/xkeen.list" "$list_tmp" || { rm -f "$list_tmp"; return 1; }
+    fi
     if ! find "$xkeen_dir" -mindepth 1 > "$list_tmp"; then
         rm -f "$list_tmp"
         return 1
