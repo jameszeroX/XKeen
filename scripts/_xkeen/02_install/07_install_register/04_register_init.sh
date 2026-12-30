@@ -5129,7 +5129,7 @@ emergency_clear() {
         usleep 100000 2>/dev/null || sleep 1
     done
     # Пока watchdog ждал, пользователь мог выполнить stop или заменить ядро.
-    if [ "$1" = watchdog ] && { [ ! -f "$xkeen_rundir/ready" ] || proxy_status; }; then
+    if [ "${1:-}" = watchdog ] && { [ ! -f "$xkeen_rundir/ready" ] || proxy_status; }; then
         [ "$_ec_mutex_rc" -ne 0 ] || _release_proxy_mutex
         return 2
     fi
