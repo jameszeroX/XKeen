@@ -1975,9 +1975,16 @@ while [ $# -gt 0 ]; do
         ;;
 
 
+        -sb)    # Балансировка outbound по фактической скорости
+            action=$(sb_command_arg "$2")
+            [ -n "$action" ] && shift
+            sb_control "$action" || exit 1
+        ;;
+
+
         -exclude-stat)    # Статистика срабатывания исключений (pkts/bytes)
             for _t in nat mangle; do
-                echo "=== iptables -t $_ (xkeen RETURN) ==="
+                echo "=== iptables -t $_t (xkeen RETURN) ==="
                 iptables -w -t "$_t" -nvL PREROUTING 2>/dev/null | grep 'xkeen_deny_mac' || :
                 iptables -w -t "$_t" -nvL xkeen 2>/dev/null | grep ' RETURN ' || echo "  (нет активной цепочки xkeen)"
             done
@@ -2009,13 +2016,6 @@ while [ $# -gt 0 ]; do
             done
             [ "$_chk_hit" -eq 0 ] && echo "  Совпадений в ipset исключениях не найдено (dst=$_chk_dst${_chk_src:+, src=$_chk_src})"
         ;;
-
-        -sb)    # Балансировка outbound по фактической скорости
-            action=$(sb_command_arg "$2")
-            [ -n "$action" ] && shift
-            sb_control "$action" || exit 1
-        ;;
-
 
         -sbt)    # Тик балансировки по скорости
             speed_balancer_settings
