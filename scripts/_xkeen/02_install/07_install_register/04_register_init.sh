@@ -4252,6 +4252,9 @@ load_ipset() {
         addr_regex='([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?'
     fi
 
+    # GeoIPSET не должен заменяться пустым набором. Пустые пользовательские
+    # списки обрабатываются отдельно. Проверка нужна только при cache miss.
+    sed 's/#.*//' "$2" | grep -Eq "$addr_regex" || return 1
     # Загрузка одним `ipset restore`
     load_user_ipset_family "$1" "$3" "$addr_regex" "$2"
 }
