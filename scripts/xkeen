@@ -1309,7 +1309,11 @@ while [ $# -gt 0 ]; do
             smart_clear
             echo
             echo -e "  Удаление ${yellow}XKeen${reset}"
-            opkg remove xkeen
+            opkg remove xkeen || exit 1
+            sb_remove_cron || {
+                echo "  Не удалось удалить задачу балансировщика из cron" >&2
+                exit 1
+            }
             echo
             delete_tmp
 
@@ -1427,7 +1431,7 @@ while [ $# -gt 0 ]; do
             echo
             echo -e "  Удаление ${yellow}GeoIPSET${reset}"
 
-            delete_geoipset_key
+            delete_geoipset_key || exit 1
             logs_delete_geoipset_info_console
 
             echo -e "  Удаление GeoIPSET ${green}выполнено${reset}"
@@ -1475,7 +1479,11 @@ while [ $# -gt 0 ]; do
             smart_clear
             echo
             echo -e "  Удаление ${yellow}XKeen${reset}"
-            opkg remove xkeen
+            opkg remove xkeen || exit 1
+            sb_remove_cron || {
+                echo "  Не удалось удалить задачу балансировщика из cron" >&2
+                exit 1
+            }
             echo
             delete_tmp
 
@@ -1627,7 +1635,7 @@ while [ $# -gt 0 ]; do
 
         -dgips)    # Удаление GeoIPSET
             smart_clear
-            delete_geoipset
+            delete_geoipset || xkeen_rc=1
         ;;
 
 
