@@ -1975,6 +1975,41 @@ while [ $# -gt 0 ]; do
         ;;
 
 
+        -exclude-stat)    # Статистика срабатывания исключений (pkts/bytes)
+            for _t in nat mangle; do
+                echo "=== iptables -t $_ (xkeen RETURN) ==="
+                iptables -w -t "$_t" -nvL PREROUTING 2>/dev/null | grep 'xkeen_deny_mac' || :
+                iptables -w -t "$_t" -nvL xkeen 2>/dev/null | grep ' RETURN ' || echo "  (нет активной цепочки xkeen)"
+            done
+            if command -v ipset >/dev/null 2>&1; then
+                echo "=== ipset ==="
+                for _s in geo_exclude geo_override user_exclude wan_exclude ext_exclude temp_exclude xkeen_deny_mac; do
+                    _cnt=$(ipset save "$_s" 2>/dev/null | grep -c '^add ') || _cnt=""
+                    [ -n "$_cnt" ] && echo "  $_s: $_cnt"
+                done
+            fi
+        ;;
+
+        -exclude-check)    # Проверка вхождения IP в наборы исключений
+            _chk_dst="$2"
+            [ -n "$_chk_dst" ] || { echo -e "  ${red}Ошибка${reset}: укажите IP (xkeen -exclude-check <dst_ip> [src_ip])"; xkeen_rc=1; break; }
+            shift
+            _chk_src=""
+            case "${2:-}" in ""|-*) ;; *) _chk_src="$2"; shift ;; esac
+            _chk_hit=0
+            for _s in geo_exclude geo_override user_exclude wan_exclude ext_exclude temp_exclude; do
+                if ipset test "$_s" "$_chk_dst" >/dev/null 2>&1; then
+                    echo "  dst $_chk_dst: IN $_s"
+                    _chk_hit=1
+                fi
+                if [ -n "$_chk_src" ] && ipset test "$_s" "$_chk_src" >/dev/null 2>&1; then
+                    echo "  src $_chk_src: IN $_s"
+                    _chk_hit=1
+                fi
+            done
+            [ "$_chk_hit" -eq 0 ] && echo "  Совпадений в ipset исключениях не найдено (dst=$_chk_dst${_chk_src:+, src=$_chk_src})"
+        ;;
+
         -sb)    # Балансировка outbound по фактической скорости
             action=$(sb_command_arg "$2")
             [ -n "$action" ] && shift
