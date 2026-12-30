@@ -133,5 +133,18 @@ check 'delete only by full rule and flush owned chain' "$(cat "$work/writes")" '
 -w -t nat -F xkeen_test
 -w -t nat -X xkeen_test'
 
+get_ipver_support() { iptables_supported=true; ip6tables_supported=true; }
+ip6tables() { echo 'Table does not exist' >&2; return 1; }
+actual_tag='"xkeen_rule"'
+: > "$work/writes"
+clean_firewall
+check 'absent table is optional' "$?" 0
+check 'quoted tag deleted by argv' "$(grep -c -- '--comment xkeen_rule -j' "$work/writes")" 1
+ip6tables() { echo 'read failure' >&2; return 1; }
+: > "$work/writes"
+clean_firewall best_effort
+check 'partial cleanup reports failure' "$?" 1
+check 'readable table cleaned' "$(grep -c -- '-X xkeen_test' "$work/writes")" 1
+
 printf '\n=== passed: %s, failed: %s ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

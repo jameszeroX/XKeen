@@ -65,6 +65,7 @@ printf '%s\n' '#!/bin/sh' 'echo "*nat"' 'exit 1' > "$d/iptables-save"
 printf '%s\n' '#!/bin/sh' 'cat > "$capture"' > "$d/iptables-restore"
 rc=$(
     PATH="$d:$PATH"
+    usleep() { :; }
     export capture="$d/restore"
     comment_tag=xkeen_rule; name_chain=xkeen; iptables_supported=true
     table_tproxy=mangle; table_redirect=nat; mode_proxy=Hybrid; mode_proxy_full=Other
@@ -76,7 +77,9 @@ rc=$(
             '-w -t nat -nL --line-numbers')
                 printf '%s\n' 'Chain PREROUTING (policy ACCEPT)' '1 NDM ndmmark' \
                     '2 xkeen tcp /* xkeen_rule */' 'Chain OUTPUT (policy ACCEPT)' ;;
-            '-w -t nat -S PREROUTING 2') echo '-A PREROUTING -m comment --comment xkeen_rule -j xkeen' ;;
+            '-w -t nat -S PREROUTING 2')
+                if [ ! -f "$d/retried" ]; then touch "$d/retried"; return 1; fi
+                echo '-A PREROUTING -m comment --comment xkeen_rule -j xkeen' ;;
             '-w -t nat -nL PREROUTING') echo "$target tcp /* xkeen_rule */" ;;
             '-w -t nat -S xkeen') printf '%s\n' '-N xkeen' '-A xkeen -j RETURN' ;;
             *) return 1 ;;

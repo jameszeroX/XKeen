@@ -3044,6 +3044,11 @@ if proxy_status; then
             if ! _saved=$("$save_cmd" -t "$_table" 2>/dev/null) ||
                ! printf '%s\n' "$_saved" | grep -qx COMMIT; then
                 _saved=$(_xkeen_tagged_snapshot "$_family" "$_table") || {
+                    if [ "$_attempt" -lt "$_max_attempts" ]; then
+                        usleep $((200000 * _attempt)) 2>/dev/null || sleep "$_attempt"
+                        _attempt=$((_attempt + 1))
+                        continue
+                    fi
                     log_router "err" "Cannot read $_family $_table for restore"
                     return 1
                 }
@@ -4348,6 +4353,7 @@ clean_firewall() {
             _cf_snapshot=$("$family" -w -t "$chain" -S 2>&1) || _cf_rc=$?
             if [ "$_cf_rc" -ne 0 ]; then
                 case "$_cf_snapshot" in
+                    *"Table does not exist"*) continue ;;
                     *ndmmark*)
                         if _cf_snapshot=$(_xkeen_tagged_snapshot "$family" "$chain"); then
                             _cf_rc=0
@@ -4362,6 +4368,10 @@ clean_firewall() {
                 # Inactive families can lack the binary/table entirely.
                 [ "$_cf_supported" != true ] && [ -z "$_cf_snapshot" ] && continue
                 log_router "err" "clean_firewall: $family -t $chain -S failed (rc=$_cf_rc)"
+                if [ "${1:-}" = best_effort ]; then
+                    _cf_failed=1
+                    continue
+                fi
                 [ "$_cf_nf_rc" -eq 2 ] || _release_nf_lock
                 return 1
             fi
@@ -4431,7 +4441,7 @@ $_cr_dump
 "
 
         # Use the same validated snapshot for hotspot redirects.
-        _cr_rules=$(printf '%s\n' "$_cr_dump" | grep -E -- '^-A (PREROUTING|OUTPUT|_NDM_HOTSPOT_DNSREDIR) ' | grep -E -- "$comment_tag( |$)" \
+        _cr_rules=$(printf '%s\n' "$_cr_dump" | grep -E -- '^-A (PREROUTING|OUTPUT|_NDM_HOTSPOT_DNSREDIR) ' | sed 's/--comment "\([^" ]*\)"/--comment \1/g' | grep -E -- "$comment_tag( |$)" \
             | { if [ "$keep_killswitch" = "on" ]; then grep -v -- "-j ${name_chain}_killswitch"; else cat; fi; } \
             | sed 's/^-A /-D /')
         while IFS= read -r rule; do
@@ -4465,7 +4475,9 @@ EOF
     # резервную копию хука, освобождаем lock и при живом ядре восстанавливаем
     # правила через _apply_startup_hook (снимает ks.hold на время запуска и
     # возвращает маркер при неудаче).
-    if [ "$_cf_clean_failed" -ne 0 ]; then
+    if [ "$_cf_clean_failed" -ne 0 ] && [ "${1:-}" = best_effort ]; then
+        _cf_failed=1
+    elif [ "$_cf_clean_failed" -ne 0 ]; then
         if [ -n "$_cf_hook_bak" ] && [ -f "$_cf_hook_bak" ]; then
             if cp "$_cf_hook_bak" "$file_netfilter_hook" 2>/dev/null; then
                 chmod 700 "$file_netfilter_hook" 2>/dev/null || :
@@ -4980,6 +4992,7 @@ emergency_clear() {
     rm -f "$xkeen_rundir/ready"
     _release_coldstart_guard
     cleanup_fd_monitor
+    local _ec_failed=0
     _ec_prev_keep="$keep_killswitch"
     _ec_hold=0
     if [ "$killswitch" = "on" ]; then
@@ -4989,22 +5002,23 @@ emergency_clear() {
     fi
     if [ "$_ec_hold" -eq 1 ]; then
         keep_killswitch="on"
-        clean_firewall
+        clean_firewall best_effort || _ec_failed=1
         keep_killswitch="$_ec_prev_keep"
     elif [ "$killswitch" = "on" ]; then
         # Частичная неудача hold (например, не записался ks.hold или одно семейство):
         # не сносим уже поставленный DROP до повторной попытки.
         keep_killswitch="on"
-        clean_firewall
+        clean_firewall best_effort || _ec_failed=1
         keep_killswitch="$_ec_prev_keep"
         enable_killswitch
     else
-        clean_firewall
+        clean_firewall best_effort || _ec_failed=1
         enable_killswitch
     fi
     if [ "$_ec_mutex_rc" -eq 0 ]; then
         _release_proxy_mutex
     fi
+    return "$_ec_failed"
 }
 
 # Применение перехвата после подтверждения ядра и снятие Kill-switch.
@@ -5580,7 +5594,13 @@ proxy_start() {
         fi
     else
         keep_killswitch="off"
-        clean_firewall
+        if ! clean_firewall best_effort; then
+            if [ "$_ps_mutex_rc" -eq 0 ]; then
+                _release_proxy_mutex
+                trap - INT TERM HUP EXIT
+            fi
+            return 1
+        fi
     fi
     if [ "$_ps_mutex_rc" -eq 0 ]; then
         _release_proxy_mutex
