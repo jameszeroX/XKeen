@@ -19,7 +19,7 @@ check() {
 eval "$(awk '/^install_xkeen\(\) \{/,/^}/ { print }' "$file")"
 red=''; yellow=''; reset=''
 
-for mode in wrapper-backup modules-backup modules-promotion; do
+for mode in incomplete wrapper-backup modules-backup modules-promotion; do
     case_dir="$work/$mode"
     source_dir="$case_dir/archive"
     install_dir="$case_dir/live"
@@ -31,6 +31,7 @@ for mode in wrapper-backup modules-backup modules-promotion; do
     printf '%s\n' old-modules > "$install_dir/.xkeen/version"
     printf '%s\n' new-wrapper > "$source_dir/xkeen"
     printf '%s\n' new-modules > "$source_dir/_xkeen/version"
+    [ "$mode" = incomplete ] || printf ':\n' > "$source_dir/_xkeen/import.sh"
     : > "$tmp_ram/xkeen.tar.gz"
 
     tar() {
