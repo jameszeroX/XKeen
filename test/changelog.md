@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-31 12:56:25 MSK)
+
+Сборка из [`4d0e4e6`](https://github.com/jameszeroX/XKeen/commit/4d0e4e601733bebcf7bc2c1b6c386fd45a6d08e2).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/1796861758cbcb4da010f69bf9e05bcea4fc8dd7/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`ce2e1b7...4d0e4e6`](https://github.com/jameszeroX/XKeen/compare/ce2e1b7ed05d1508a6ca79df3a56f37d39d49c0e...4d0e4e601733bebcf7bc2c1b6c386fd45a6d08e2).
+
+###### Коммиты
+
+- feat(netfilter): redirect fake-ip range to proxy via xkeen.json option ([`4d0e4e6`](https://github.com/jameszeroX/XKeen/commit/4d0e4e601733bebcf7bc2c1b6c386fd45a6d08e2)) — zxc-rv
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-31 10:09:59 MSK)
 
 Сборка из [`e370761`](https://github.com/jameszeroX/XKeen/commit/e37076134d37c2594d8a8b787f8401754b94f9d4).
