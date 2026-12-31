@@ -1,5 +1,20 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-31 21:18:54 MSK)
+
+Сборка из [`a7a8532`](https://github.com/jameszeroX/XKeen/commit/a7a8532f848078de600d986615a235560c6353b6).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/8050b51e55350ce4fe60167964d4501e9755d4c7/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`7863ce3...a7a8532`](https://github.com/jameszeroX/XKeen/compare/7863ce35441c8156c90833fc65c75552446c180e...a7a8532f848078de600d986615a235560c6353b6).
+
+###### Коммиты
+
+- fix(strict-killswitch): support AGH Fix marks, static routes and selective xt_PPE bypass ([`c3daed2`](https://github.com/jameszeroX/XKeen/commit/c3daed2849c4bc29bb277e48f4e71cb79eb716d8)) — rangerxxyy
+- fix(strict-killswitch): skip xt_PPE rules when nf_conntrack_fastnat is 0 ([`a7a8532`](https://github.com/jameszeroX/XKeen/commit/a7a8532f848078de600d986615a235560c6353b6)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-31 21:16:25 MSK)
 
 Сборка из [`6fb4ec2`](https://github.com/jameszeroX/XKeen/commit/6fb4ec2533fa6c739b6b814541e59730094defc4).
