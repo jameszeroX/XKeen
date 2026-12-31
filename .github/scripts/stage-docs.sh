@@ -166,19 +166,49 @@ sed -i \
     -e 's|https://github.com/jameszeroX/XKeen/blob/main/wiki/Forkinfo\.md|./forkinfo.md|g' \
     "$SRC/index.md" "$SRC/forkinfo.md"
 
-# (3a) Wiki wikilinks из dev/index.md и faq.md (на уровень выше guides/)
-for f in "$SRC/dev/index.md" "$SRC/faq.md"; do
-    sed -i \
-        -e 's|](FAQ)|](../faq.md)|g' \
-        -e 's|](FAQ\.md)|](../faq.md)|g' \
-        -e 's|](Home)|](../guides/Home.md)|g' \
-        -e 's|](Home\.md)|](../guides/Home.md)|g' \
-        -e 's|](DNS-over-VLESS)|](../guides/DNS-over-VLESS.md)|g' \
-        -e 's|](DNS-over-VLESS\.md)|](../guides/DNS-over-VLESS.md)|g' \
-        -e 's|](Маршрутизация-по-DSCP)|](../guides/Маршрутизация-по-DSCP.md)|g' \
-        -e 's|](Маршрутизация-по-DSCP\.md|](../guides/Маршрутизация-по-DSCP.md|g' \
-        "$f"
-done
+# (2b) Относительные ./wiki/*.md и ./docs/*.md ссылки в README.md (site_src/index.md) → site-relative
+sed -i \
+    -e 's|](\./wiki/Configuration\.md|](./configuration.md|g' \
+    -e 's|](\./wiki/Forkinfo\.md|](./forkinfo.md|g' \
+    -e 's|](\./wiki/Knownissues\.md|](./knownissues.md|g' \
+    -e 's|](\./wiki/FAQ\.md|](./faq.md|g' \
+    -e 's|](\./wiki/\([^/)#]*\)\.md|](./guides/\1.md|g' \
+    -e 's|](\./docs/commands\.md|](./commands.md|g' \
+    -e 's|](\./docs/README\.md|](./dev/index.md|g' \
+    -e 's|](\./docs/\([^/)#]*\)\.md|](./dev/\1.md|g' \
+    -e 's|href="\./wiki/Configuration\.md"|href="./configuration/"|g' \
+    -e 's|href="\./wiki/Forkinfo\.md"|href="./forkinfo/"|g' \
+    -e 's|href="\./wiki/Knownissues\.md"|href="./knownissues/"|g' \
+    -e 's|href="\./wiki/FAQ\.md"|href="./faq/"|g' \
+    -e 's|href="\./wiki/\([^/"#]*\)\.md"|href="./guides/\1/"|g' \
+    -e 's|href="\./docs/commands\.md"|href="./commands/"|g' \
+    -e 's|href="\./docs/README\.md"|href="./dev/"|g' \
+    -e 's|href="\./docs/\([^/"#]*\)\.md"|href="./dev/\1/"|g' \
+    "$SRC/index.md"
+
+# (3a) Wiki wikilinks из dev/index.md (в подкаталоге dev/, на уровень ниже корня)
+sed -i \
+    -e 's|](FAQ)|](../faq.md)|g' \
+    -e 's|](FAQ\.md)|](../faq.md)|g' \
+    -e 's|](Home)|](../guides/Home.md)|g' \
+    -e 's|](Home\.md)|](../guides/Home.md)|g' \
+    -e 's|](DNS-over-VLESS)|](../guides/DNS-over-VLESS.md)|g' \
+    -e 's|](DNS-over-VLESS\.md)|](../guides/DNS-over-VLESS.md)|g' \
+    -e 's|](Маршрутизация-по-DSCP)|](../guides/Маршрутизация-по-DSCP.md)|g' \
+    -e 's|](Маршрутизация-по-DSCP\.md|](../guides/Маршрутизация-по-DSCP.md|g' \
+    "$SRC/dev/index.md"
+
+# (3a-root) Wiki wikilinks из faq.md (в корне site_src/, без ../)
+sed -i \
+    -e 's|](FAQ)|](faq.md)|g' \
+    -e 's|](FAQ\.md)|](faq.md)|g' \
+    -e 's|](Home)|](guides/Home.md)|g' \
+    -e 's|](Home\.md)|](guides/Home.md)|g' \
+    -e 's|](DNS-over-VLESS)|](guides/DNS-over-VLESS.md)|g' \
+    -e 's|](DNS-over-VLESS\.md)|](guides/DNS-over-VLESS.md)|g' \
+    -e 's|](Маршрутизация-по-DSCP)|](guides/Маршрутизация-по-DSCP.md)|g' \
+    -e 's|](Маршрутизация-по-DSCP\.md|](guides/Маршрутизация-по-DSCP.md|g' \
+    "$SRC/faq.md"
 
 # (3b) Wiki wikilinks из самих guides/*.md (siblings)
 for f in "$SRC"/guides/*.md; do
