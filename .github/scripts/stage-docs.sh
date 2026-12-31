@@ -152,13 +152,32 @@ inject_fm "$SRC/dev/beta-notes.md"                   "test/README.md"
 
 # --- Трансформации ссылок ---
 
-# (1) GH-style alerts → Material admonitions (только index.md содержит их)
-sed -i \
-    -e 's/^> \[!WARNING\]$/!!! warning/' \
-    -e 's/^> \[!CAUTION\]$/!!! danger/' \
-    -e 's/^> \[!NOTE\]$/!!! note/' \
-    -e 's/^> /    /' \
-    "$SRC/index.md"
+# (1) GH-style alerts → Material admonitions во всех *.md файлах site_src/.
+#     Обычные цитаты (> ...) не трогаем, чтобы не превращать их в блоки кода.
+find "$SRC" -type f -name '*.md' | while IFS= read -r f; do
+    tmp="$f.admon.tmp"
+    awk '
+        in_alert {
+            if ($0 ~ /^> ?/) {
+                sub(/^> ?/, "")
+                if ($0 == "") {
+                    print ""
+                } else {
+                    print "    " $0
+                }
+                next
+            } else {
+                in_alert = 0
+            }
+        }
+        /^> \[!NOTE\][[:space:]]*$/      { print "!!! note";           in_alert = 1; next }
+        /^> \[!TIP\][[:space:]]*$/       { print "!!! tip";            in_alert = 1; next }
+        /^> \[!IMPORTANT\][[:space:]]*$/ { print "!!! info \"Важно\""; in_alert = 1; next }
+        /^> \[!WARNING\][[:space:]]*$/   { print "!!! warning";        in_alert = 1; next }
+        /^> \[!CAUTION\][[:space:]]*$/   { print "!!! danger";         in_alert = 1; next }
+        { print }
+    ' "$f" > "$tmp" && mv "$tmp" "$f"
+done
 
 # (2) Абсолютные jameszeroX/* ссылки в README.md и forkinfo.md → site-relative
 sed -i \
