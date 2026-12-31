@@ -77,8 +77,13 @@ ip() {
     case "$*" in
         '-4 route show table all default')
             printf '%s\n' 'default via 192.0.2.1 dev wan0' 'default via 10.98.0.2 dev wan1 metric 200' ;;
-        '-4 route show proto kernel scope link')
-            printf '%s\n' '192.168.1.0/24 dev br0 src 192.168.1.1' '192.0.2.0/24 dev wan0 src 192.0.2.2' '10.98.0.0/24 dev wan1 src 10.98.0.10' ;;
+        '-4 route show table main')
+            printf '%s\n' 'default via 192.0.2.1 dev wan0' '0.0.0.0/0 dev wg0' \
+                '192.168.1.0/24 dev br0 proto kernel scope link src 192.168.1.1' \
+                '192.0.2.0/24 dev wan0 proto kernel scope link src 192.0.2.2' \
+                '10.98.0.0/24 dev wan1 proto kernel scope link src 10.98.0.10' \
+                '10.10.0.0/24 via 192.168.1.2 dev br0' '172.16.5.0/24 dev wg0' \
+                '203.0.113.0/24 via 192.0.2.1 dev wan0' ;;
         *) return 1 ;;
     esac
 }
@@ -102,6 +107,11 @@ _xkeen_v4_mangle_rules='-A xkeen -m set --match-set user_exclude dst -m comment 
 -A xkeen -p udp -m mark ! --mark 0x0 -m comment --comment xkeen_rule -j CONNMARK --save-mark'
 _renew_classify
 printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-d 192.168.1.0/24 -m comment --comment xkeen_rule -j MARK --set-mark 0x584b004c'
+# Static routes via LAN and tunnel devices are local, routes via WAN and 0.0.0.0/0 are not
+printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-d 10.10.0.0/24 -m comment --comment xkeen_rule -j MARK --set-mark 0x584b004c'
+printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-d 172.16.5.0/24 -m comment --comment xkeen_rule -j MARK --set-mark 0x584b004c'
+! printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '203.0.113.0/24' || exit 1
+! printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '0.0.0.0/0' || exit 1
 ! printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '192.0.2.0/24' || exit 1
 ! printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '10.98.0.0/24' || exit 1
 printf '%s\n' "$_xkeen_v4_mangle_rules" | grep -Fq -- '-m mark --mark 0xffffaaa -m set --match-set user_exclude dst -m dscp ! --dscp 61 -m connmark ! --mark 0xffffbbb -m comment --comment xkeen_rule -j MARK --set-mark 0x584b0044'
