@@ -114,6 +114,18 @@ check() {
     fi
 }
 
+# Прежний бинарник принадлежит обновлению, которое его отложило: очистка в
+# параллельной команде xkeen не должна оставить откат ни с чем.
+(
+    ktmp_dir=''; xtmp_dir=''; mtmp_dir=''; tmp_ram=''; cron_dir="$work"; register_dir="$work"
+    file_netfilter_hook=''; file_schedule_hook=''; name_ipset_deny_mac=''
+    : > "$install_dir/xray_bak"; : > "$install_dir/mihomo_bak"
+    . "$root/scripts/_xkeen/03_delete/06_delete_tmp.sh"
+    delete_tmp >/dev/null 2>&1
+)
+check 'cleanup leaves the backups of an update' "$(ls "$install_dir" | tr '\n' ' ')" 'mihomo_bak xray_bak '
+rm -f "$install_dir/xray_bak" "$install_dir/mihomo_bak"
+
 RESTART_RC=42
 export RESTART_RC
 ux_output=$(run_ux -ux '' 2>&1)
