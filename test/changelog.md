@@ -1,5 +1,21 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-31 21:13:09 MSK)
+
+Сборка из [`677bd10`](https://github.com/jameszeroX/XKeen/commit/677bd100fab6edcd679d1014cb9b18d530a7d8c2).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/dd7fd836bb6e0abe729bdba98c8d8d303a4e8348/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`1796861...677bd10`](https://github.com/jameszeroX/XKeen/compare/1796861758cbcb4da010f69bf9e05bcea4fc8dd7...677bd100fab6edcd679d1014cb9b18d530a7d8c2).
+
+###### Коммиты
+
+- fix(netfilter): preflight firewall dumps before applying rules ([`7a746bc`](https://github.com/jameszeroX/XKeen/commit/7a746bceaffaab419cd5be1355805d4f55cbbc6c)) — rangerxxyy
+- fix(netfilter): isolate preflight helper placement to avoid cross-PR conflicts ([`13d16e3`](https://github.com/jameszeroX/XKeen/commit/13d16e39f1964acb4067ec8b8a0bbdbac65ecbfa)) — rangerxxyy
+- fix(netfilter): retry unstable snapshots and isolate emergency cleanup ([`677bd10`](https://github.com/jameszeroX/XKeen/commit/677bd100fab6edcd679d1014cb9b18d530a7d8c2)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-31 12:56:25 MSK)
 
 Сборка из [`4d0e4e6`](https://github.com/jameszeroX/XKeen/commit/4d0e4e601733bebcf7bc2c1b6c386fd45a6d08e2).
