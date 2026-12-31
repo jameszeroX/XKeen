@@ -1,5 +1,23 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-31 21:16:25 MSK)
+
+Сборка из [`6fb4ec2`](https://github.com/jameszeroX/XKeen/commit/6fb4ec2533fa6c739b6b814541e59730094defc4).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/7863ce35441c8156c90833fc65c75552446c180e/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`b83c1e9...6fb4ec2`](https://github.com/jameszeroX/XKeen/compare/b83c1e9c8d0803c642d52b16addd5d35e2d63c7e...6fb4ec2533fa6c739b6b814541e59730094defc4).
+
+###### Коммиты
+
+- feat(init): add optional xkeen.hooks (post_start, post_stop) in xkeen.json ([`434ad4c`](https://github.com/jameszeroX/XKeen/commit/434ad4c7150df48ba0f8624811f8b51675e06115)) — rangerxxyy
+- feat(init): notify hooks of startup failures and emergency kill-switch activation ([`b48158f`](https://github.com/jameszeroX/XKeen/commit/b48158f8d6240670e9282ee084d3728003ff88d3)) — rangerxxyy
+- fix(hooks): harden hook path permissions, parent ownership and symlink checks (A07) ([`28d7a18`](https://github.com/jameszeroX/XKeen/commit/28d7a187f95862cdabf4b38db6f89f4cbe809f67)) — rangerxxyy
+- fix(hooks): place _run_user_hook cleanly to avoid cross-PR conflicts ([`4d03c74`](https://github.com/jameszeroX/XKeen/commit/4d03c74c438f34937c06d4142eac11a8cf17d67e)) — rangerxxyy
+- fix(hooks): preserve XKEEN_MODE in post_stop, cover running-branch on_failure and update docs ([`6fb4ec2`](https://github.com/jameszeroX/XKeen/commit/6fb4ec2533fa6c739b6b814541e59730094defc4)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-31 21:14:55 MSK)
 
 Сборка из [`1fb76e3`](https://github.com/jameszeroX/XKeen/commit/1fb76e307732c13f6908d7eaa567e7cf1723e987).
