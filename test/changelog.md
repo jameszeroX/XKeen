@@ -1,5 +1,20 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-31 10:09:59 MSK)
+
+Сборка из [`e370761`](https://github.com/jameszeroX/XKeen/commit/e37076134d37c2594d8a8b787f8401754b94f9d4).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/ce2e1b7ed05d1508a6ca79df3a56f37d39d49c0e/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`a545499...e370761`](https://github.com/jameszeroX/XKeen/compare/a545499e5a1c86aacfbfe48696d3b9d211383a8a...e37076134d37c2594d8a8b787f8401754b94f9d4).
+
+###### Коммиты
+
+- fix: прежнее ядро возвращается, если обновлённое не запустилось ([`043a5b7`](https://github.com/jameszeroX/XKeen/commit/043a5b7ac181477c7929878758933ec27d416652)) — Dmitry Avdonkin
+- fix: очистка не удаляет прежнее ядро во время обновления ([`e370761`](https://github.com/jameszeroX/XKeen/commit/e37076134d37c2594d8a8b787f8401754b94f9d4)) — Dmitry Avdonkin
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-30 13:42:35 MSK)
 
 Сборка из [`b272cfa`](https://github.com/jameszeroX/XKeen/commit/b272cfa83b1cf6e719c8faa1c38aeb223b93c362).
