@@ -4850,15 +4850,24 @@ _run_user_hook() {
         else "" end
     ' 2>/dev/null) || return 0
     case "$path" in
+        "") return 0 ;;
         /*) ;;
-        *) return 0 ;;
+        *)
+            log_router "warn" "Хук $event пропущен (нужен абсолютный путь): $path"
+            return 0
+            ;;
     esac
     if [ -L "$path" ] || [ ! -f "$path" ] || [ ! -x "$path" ]; then
         log_router "warn" "Хук $event пропущен (не исполняемый файл или symlink): $path"
         return 0
     fi
     local part="$path"
-    case "/$path/" in */../*|*/./*) return 0 ;; esac
+    case "/$path/" in
+        */../*|*/./*)
+            log_router "warn" "Хук $event пропущен (недопустимые сегменты пути): $path"
+            return 0
+            ;;
+    esac
     while [ -n "$part" ]; do
         if [ -L "$part" ] || ! ls -ldn "$part" 2>/dev/null | awk '
             $3 == 0 && (substr($1,6,1) != "w" && substr($1,9,1) != "w" ||
@@ -5006,6 +5015,7 @@ proxy_start() {
                 rm -f "$xkeen_rundir/ready"
                 log_warning_terminal "Не удалось записать netfilter-хук"
                 _release_coldstart_guard
+                _run_user_hook on_failure hook_write
                 if [ "$_ps_mutex_rc" -eq 0 ]; then
                     _release_proxy_mutex
                     trap - INT TERM HUP EXIT
@@ -5017,6 +5027,7 @@ proxy_start() {
             if [ "$mode_proxy" != "Other" ] && ! _apply_startup_hook; then
                 log_warning_terminal "Не удалось применить netfilter-хук"
                 _release_coldstart_guard
+                _run_user_hook on_failure firewall
                 if [ "$_ps_mutex_rc" -eq 0 ]; then
                     _release_proxy_mutex
                     trap - INT TERM HUP EXIT
@@ -5278,6 +5289,7 @@ proxy_stop() {
         rm -f "$xkeen_rundir/ready"
         cleanup_fd_monitor
     else
+        [ -n "${mode_proxy:-}" ] || mode_proxy=$(awk -F= '/^mode_proxy=/{print $2; exit}' "$file_netfilter_hook" 2>/dev/null | tr -d "\"'")
         [ -f "$xkeen_rundir/coldstart.lock" ] || log_router "notice" "Инициирована остановка XKeen"
         attempt=1
         _stop_cleanup_done=0
