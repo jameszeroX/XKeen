@@ -1,5 +1,21 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2026-12-31 21:14:55 MSK)
+
+Сборка из [`1fb76e3`](https://github.com/jameszeroX/XKeen/commit/1fb76e307732c13f6908d7eaa567e7cf1723e987).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/b83c1e9c8d0803c642d52b16addd5d35e2d63c7e/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`dd7fd83...1fb76e3`](https://github.com/jameszeroX/XKeen/compare/dd7fd836bb6e0abe729bdba98c8d8d303a4e8348...1fb76e307732c13f6908d7eaa567e7cf1723e987).
+
+###### Коммиты
+
+- fix(netfilter): use family-aware ip rule lookup, guard empty geoipset swap and dedup aghfix marks ([`d63ae4c`](https://github.com/jameszeroX/XKeen/commit/d63ae4cd0249f98acaccb5c4133b7a32d4adf661)) — rangerxxyy
+- fix(netfilter): harden geoipset swap and route lookup checks ([`56d43ff`](https://github.com/jameszeroX/XKeen/commit/56d43ff474e56f775c213ce3430f2d8a841544e6)) — rangerxxyy
+- fix(geoipset): reject empty runtime replacements before swap ([`1fb76e3`](https://github.com/jameszeroX/XKeen/commit/1fb76e307732c13f6908d7eaa567e7cf1723e987)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-31 21:13:09 MSK)
 
 Сборка из [`677bd10`](https://github.com/jameszeroX/XKeen/commit/677bd100fab6edcd679d1014cb9b18d530a7d8c2).
