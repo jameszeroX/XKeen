@@ -43,7 +43,6 @@ normalize_ports() { printf '%s\n' "$1"; }
 read_ports_file() { printf '80,443\n'; }
 merge_ports_lists() { printf '%s\n' "$1"; }
 ensure_web_ports() { printf '%s\n' "$1"; }
-ports_conflict_check() { return 1; }
 fail_mv=true
 mv() {
     [ "$fail_mv" = true ] && return 1

@@ -72,38 +72,48 @@ add geo_test_tmp 5.6.7.8/32'
 expected_v6='add geo_test_tmp 2001:db8::/32
 add geo_test_tmp ::/0'
 
+# load_geoipset передаёт в restore только строки add, а load_ipset и
+# load_user_ipset_family — весь сценарий (create/flush/add/swap/destroy).
+# Санитизация касается только add, их и сравниваем.
+captured_adds() { grep '^add ' "$capture_file"; }
+
 # Одинаковый "set", чтобы имя tmp-набора ("${set}_tmp") совпадало у всех
 # трёх функций и вывод был побайтово сравним.
 : > "$capture_file"; load_geoipset geo_test "$fixture" inet
-check "load_geoipset v4: без \\r, без мусора" "$(cat "$capture_file")" "$expected_v4"
+check "load_geoipset v4: без \\r, без мусора" "$(captured_adds)" "$expected_v4"
 
 : > "$capture_file"; load_geoipset geo_test "$fixture" inet6
-check "load_geoipset v6: '::/0' захвачен" "$(cat "$capture_file")" "$expected_v6"
+check "load_geoipset v6: '::/0' захвачен" "$(captured_adds)" "$expected_v6"
 
 : > "$capture_file"; load_ipset geo_test "$fixture" inet
-check "load_ipset v4: мусорная строка отфильтрована" "$(cat "$capture_file")" "$expected_v4"
+check "load_ipset v4: мусорная строка отфильтрована" "$(captured_adds)" "$expected_v4"
 
 : > "$capture_file"; load_ipset geo_test "$fixture" inet6
-check "load_ipset v6: '::/0' захвачен" "$(cat "$capture_file")" "$expected_v6"
+check "load_ipset v6: '::/0' захвачен" "$(captured_adds)" "$expected_v6"
 
 : > "$capture_file"; load_user_ipset_family geo_test inet "$v4_regex" "$fixture"
-check "load_user_ipset_family v4 (эталон)" "$(cat "$capture_file")" "$expected_v4"
+check "load_user_ipset_family v4 (эталон)" "$(captured_adds)" "$expected_v4"
 
 : > "$capture_file"; load_user_ipset_family geo_test inet6 "$v6_regex" "$fixture"
-check "load_user_ipset_family v6 (эталон)" "$(cat "$capture_file")" "$expected_v6"
+check "load_user_ipset_family v6 (эталон)" "$(captured_adds)" "$expected_v6"
 
 # --- обе копии обязаны совпадать между собой, а не только с ожиданием ---
 : > "$capture_file"; load_geoipset geo_test "$fixture" inet
-geoipset_v4="$(cat "$capture_file")"
+geoipset_v4="$(captured_adds)"
 : > "$capture_file"; load_ipset geo_test "$fixture" inet
-ipset_v4="$(cat "$capture_file")"
+ipset_v4="$(captured_adds)"
 check "load_geoipset и load_ipset совпадают (v4)" "$geoipset_v4" "$ipset_v4"
 
 : > "$capture_file"; load_geoipset geo_test "$fixture" inet6
-geoipset_v6="$(cat "$capture_file")"
+geoipset_v6="$(captured_adds)"
 : > "$capture_file"; load_ipset geo_test "$fixture" inet6
-ipset_v6="$(cat "$capture_file")"
+ipset_v6="$(captured_adds)"
 check "load_geoipset и load_ipset совпадают (v6)" "$geoipset_v6" "$ipset_v6"
+
+# swap обязан идти после всех add: restore прерывается на первой ошибке, и
+# рабочий набор не подменяется недозаполненным.
+: > "$capture_file"; load_ipset geo_test "$fixture" inet
+check "load_ipset: swap после последнего add" "$(awk '$1 == "add" || $1 == "swap" { last = $0 } END { print last }' "$capture_file")" "swap geo_test geo_test_tmp"
 
 rm -f "$capture_file" "$fixture"
 rm -rf "$rundir"

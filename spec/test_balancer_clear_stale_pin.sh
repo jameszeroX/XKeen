@@ -21,6 +21,8 @@ sb_write_setting() { return 0; }
 clear_rc=0
 sb_pin_clear() { [ "$clear_rc" -eq 0 ] && rm -f "$sb_pin_file"; }
 reset_rc=0
+xray_running=yes
+pidof() { [ "$1" = xray ] && [ "$xray_running" = yes ]; }
 xray() {
     : > "$work/xray-called"
     return "$reset_rc"
@@ -56,6 +58,14 @@ clear_rc=1
 sb_disable >/dev/null 2>&1; rc=$?
 check 'failed pin removal is reported' "$rc" 1
 check 'failed pin removal does not claim success' "$(cat "$sb_pin_file")" node-b
+
+clear_rc=0
+xray_running=no
+rm -f "$work/xray-called"
+sb_disable >/dev/null 2>&1; rc=$?
+check 'off with Xray stopped completes successfully' "$rc" 0
+check 'off with Xray stopped does not call the API' "$([ -e "$work/xray-called" ] && echo yes || echo no)" no
+check 'off with Xray stopped clears the pin' "$([ -e "$sb_pin_file" ] && echo yes || echo no)" no
 
 printf '\n=== passed: %s, failed: %s ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

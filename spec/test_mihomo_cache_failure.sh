@@ -33,7 +33,10 @@ eval "$(extract_nested validate_dscp_force_listener "$root/scripts/_xkeen/02_ins
 
 cache_file="$xkeen_rundir/mihomo-config-cache"
 printf '{"last_good":true}\n' > "$cache_file"
-find() { printf '%s\n' "$mihomo_config"; }
+# Кэш устарел, если config.yaml новее. BusyBox сравнивает mtime с точностью до
+# секунды, поэтому старим кэш явно.
+expire_cache() { touch -d '2020-01-01 00:00:00' "$cache_file"; }
+expire_cache
 yq_rc=1
 yq() { printf '{"partial":true}\n'; return "$yq_rc"; }
 output=$(get_mihomo_config_cache 2>/dev/null); rc=$?
@@ -76,6 +79,7 @@ output=$(get_mihomo_listener_rule_proxy_by_name tag 2>/dev/null); rc=$?
 check 'rule lookup succeeds with a valid cache' "$rc" 0
 check 'rule lookup returns the matching proxy' "$output" 'proxy'
 
+expire_cache
 mv() { return 1; }
 yq() { printf '{"not_published":true}\n'; return 0; }
 output=$(get_mihomo_config_cache 2>/dev/null); rc=$?
