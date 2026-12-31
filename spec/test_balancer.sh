@@ -30,6 +30,8 @@ sb_routing_file="$xray_conf_dir/05_routing.json"
 sb_outbounds_file="$xray_conf_dir/04_outbounds.json"
 cron_dir="$WORK/cron"; cron_file="root"
 install_dir="$WORK/sbin"
+# sb_syslog подключает отсюда 09_info_journal.sh
+xinfo_dir=/repo/scripts/_xkeen/01_info
 
 # strip_json_comments/jc_set_path/validate_xkeen_json_syntax/speed_balancer_settings
 # берём из реального кода, а не копией: модуль целиком не подключить (на
