@@ -8,7 +8,8 @@ pass=0 fail=0
 check() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "OK   $1"; else fail=$((fail+1)); echo "FAIL $1: expected [$3], got [$2]"; fi; }
 
 (_xkeen_cron_lock); check 'free lock is taken' "$?" 0
-[ ! -e "$xkeen_cron_lock_dir" ]; check 'lock is released on exit' "$?" 0
+if [ ! -e "$xkeen_cron_lock_dir" ]; then released=0; else released=1; fi
+check 'lock is released on exit' "$released" 0
 
 mkdir "$xkeen_cron_lock_dir"; echo $$ > "$xkeen_cron_lock_dir/pid"
 (_xkeen_cron_lock) 2>/dev/null; check 'live owner keeps the lock' "$?" 1
