@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2027-01-01 12:35:18 MSK)
+
+Сборка из [`b6e9efd`](https://github.com/jameszeroX/XKeen/commit/b6e9efdde57d76bd2de1c179315603f6f87a7135).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/e04f3970b69870a8e08cd62e830c942173614b45/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`dc9ee58...b6e9efd`](https://github.com/jameszeroX/XKeen/compare/dc9ee58ce2090505c000cd8537908b241e534fbe...b6e9efdde57d76bd2de1c179315603f6f87a7135).
+
+###### Коммиты
+
+- feat(init): add optional core environment ([`b6e9efd`](https://github.com/jameszeroX/XKeen/commit/b6e9efdde57d76bd2de1c179315603f6f87a7135)) — レンジャー
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2027-01-01 11:58:18 MSK)
 
 Сборка из [`417ccc3`](https://github.com/jameszeroX/XKeen/commit/417ccc3f98caa8f01cc2508d10fef2487c0035eb).
