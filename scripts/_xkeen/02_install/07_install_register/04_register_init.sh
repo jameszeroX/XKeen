@@ -786,22 +786,38 @@ esac
 
 log_clean() { [ "$name_client" = "xray" ] && : > "$log_access" && : > "$log_error"; }
 
+_ac_fetch_json() {
+    _af_url="$1"
+    _af_tries=0
+    while [ "$_af_tries" -lt 3 ]; do
+        _af_body=$(curl_api "$_af_url" 2>/dev/null) || _af_body=""
+        if [ -n "$_af_body" ] &&
+           printf '%s' "$_af_body" | jq -se 'length == 1 and (.[0] | type == "array" or type == "object")' >/dev/null 2>&1; then
+            printf '%s' "$_af_body"
+            return 0
+        fi
+        _af_tries=$((_af_tries + 1))
+        [ "$_af_tries" -lt 3 ] && usleep 100000 2>/dev/null || :
+    done
+    return 1
+}
+
 api_cache_init() {
     _ac_dir="$xkeen_rundir/.ac.$$"
     mkdir -p "$_ac_dir" 2>/dev/null || {
-        [ -n "$api_policy_json" ] || api_policy_json=$(curl_api "${url_server}/${url_policy}" 2>/dev/null) || api_policy_json=""
-        api_port_json=$(curl_api "${url_server}/${url_keenetic_port}" 2>/dev/null) || api_port_json=""
-        api_static_json=$(curl_api "${url_server}/${url_redirect_port}" 2>/dev/null) || api_static_json=""
+        [ -n "$api_policy_json" ] || api_policy_json=$(_ac_fetch_json "${url_server}/${url_policy}") || api_policy_json=""
+        api_port_json=$(_ac_fetch_json "${url_server}/${url_keenetic_port}") || api_port_json=""
+        api_static_json=$(_ac_fetch_json "${url_server}/${url_redirect_port}") || api_static_json=""
         return 0
     }
     _ac_pids=""
     if [ -z "$api_policy_json" ]; then
-        ( curl_api "${url_server}/${url_policy}" 2>/dev/null > "$_ac_dir/p" || : > "$_ac_dir/p" ) &
+        ( _ac_fetch_json "${url_server}/${url_policy}" > "$_ac_dir/p" || : > "$_ac_dir/p" ) &
         _ac_pids="$!"
     fi
-    ( curl_api "${url_server}/${url_keenetic_port}" 2>/dev/null > "$_ac_dir/k" || : > "$_ac_dir/k" ) &
+    ( _ac_fetch_json "${url_server}/${url_keenetic_port}" > "$_ac_dir/k" || : > "$_ac_dir/k" ) &
     _ac_pids="$_ac_pids $!"
-    ( curl_api "${url_server}/${url_redirect_port}" 2>/dev/null > "$_ac_dir/s" || : > "$_ac_dir/s" ) &
+    ( _ac_fetch_json "${url_server}/${url_redirect_port}" > "$_ac_dir/s" || : > "$_ac_dir/s" ) &
     _ac_pids="$_ac_pids $!"
     for _ac_p in $_ac_pids; do
         wait "$_ac_p" 2>/dev/null || :
@@ -2860,6 +2876,8 @@ if proxy_status; then
         _lock_pid=$(cat "$_xkeen_nf_lock/pid" 2>/dev/null)
         if [ -n "$_lock_pid" ] && ! kill -0 "$_lock_pid" 2>/dev/null; then
             _lock_reap "$_xkeen_nf_lock" "$_lock_pid" && continue
+        elif [ -z "$_lock_pid" ]; then
+            _lock_reap "$_xkeen_nf_lock" "" && continue
         fi
         _lock_try=$((_lock_try + 1))
         usleep 100000 2>/dev/null || sleep 1
@@ -4783,9 +4801,27 @@ _xkeen_read_self_pid() {
 # может принадлежать процессу между mkdir и printf, его не отбираем.
 _lock_reap() {
     local dir="$1" pid="$2" rc=1
-    case "$pid" in ''|0|*[!0-9]*) return 1 ;; esac
-    mkdir "$dir.reap" 2>/dev/null || return 1
-    if [ "$(cat "$dir/pid" 2>/dev/null)" = "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+    case "$pid" in
+        '')
+            # Пустой pid может означать процесс, убитый между mkdir и printf.
+            # Повторная проверка после паузы не даёт отобрать свежий lock.
+            usleep 200000 2>/dev/null || sleep 1
+            [ -d "$dir" ] || return 1
+            [ -z "$(cat "$dir/pid" 2>/dev/null)" ] || return 1
+            ;;
+        0|*[!0-9]*) return 1 ;;
+    esac
+    if ! mkdir "$dir.reap" 2>/dev/null; then
+        # Если сборщик умер и оставил $dir.reap, восстанавливаем после паузы.
+        usleep 200000 2>/dev/null || sleep 1
+        [ -d "$dir.reap" ] && rmdir "$dir.reap" 2>/dev/null
+        mkdir "$dir.reap" 2>/dev/null || return 1
+    fi
+    if [ -z "$pid" ]; then
+        if [ -z "$(cat "$dir/pid" 2>/dev/null)" ]; then
+            rm -rf "$dir" && rc=0
+        fi
+    elif [ "$(cat "$dir/pid" 2>/dev/null)" = "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
         rm -rf "$dir" && rc=0
     fi
     rmdir "$dir.reap" 2>/dev/null
@@ -4857,6 +4893,8 @@ _acquire_nf_lock() {
         fi
         if [ -n "$_lock_pid" ] && ! kill -0 "$_lock_pid" 2>/dev/null; then
             _lock_reap "$_xkeen_nf_lock" "$_lock_pid" && continue
+        elif [ -z "$_lock_pid" ]; then
+            _lock_reap "$_xkeen_nf_lock" "" && continue
         fi
         _lock_try=$((_lock_try + 1))
         usleep 100000 2>/dev/null || sleep 1
@@ -5677,7 +5715,8 @@ proxy_start() {
                                 echo -e "  Ядро ${yellow}$core_title${reset} ${red}аварийно завершилось${reset}"
                                 echo -e "  ${green}Выполняется очистка${reset} правил прозрачного проксирования"
                                 log_router "err" "Ядро $core_title аварийно завершилось после запуска"
-                                emergency_clear watchdog || exit 1
+                                emergency_clear watchdog
+                                [ $? -ne 2 ] || exit 0
                                 if [ "$killswitch" = "on" ]; then
                                     if [ -f "$xkeen_rundir/ks.hold" ]; then
                                         echo -e "  ${red}Kill-switch активен${reset}: трафик политик XKeen заблокирован до явного ${yellow}stop${reset}/${yellow}start${reset}"
