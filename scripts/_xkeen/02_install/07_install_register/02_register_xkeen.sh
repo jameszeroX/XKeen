@@ -17,16 +17,10 @@ register_xkeen_list() {
     [ -d "$register_dir" ] || return 1
     [ ! -e "$list_tmp" ] || return 1
 
+    # Сохраняем права прежнего списка при публикации через mv.
     if [ -f "$register_dir/xkeen.list" ]; then
-        cp -p "$register_dir/xkeen.list" "$list_tmp" || {
-            rm -f "$list_tmp"
-            return 1
-        }
-        : > "$list_tmp" || { rm -f "$list_tmp"; return 1; }
-    else
-        : > "$list_tmp" || return 1
+        cp -p "$register_dir/xkeen.list" "$list_tmp" || { rm -f "$list_tmp"; return 1; }
     fi
-
     if ! find "$xkeen_dir" -mindepth 1 > "$list_tmp"; then
         rm -f "$list_tmp"
         return 1
@@ -148,24 +142,51 @@ register_xkeen_initd() {
         fi
 
         if [ -n "$autostart_val" ]; then
-             sed -i "s|^start_auto=.*|start_auto=$autostart_val|" "$initd_tmp_file"
+             sed -i "s|^start_auto=.*|start_auto=$autostart_val|" "$initd_tmp_file" || {
+                 printf '  Ошибка: не удалось обновить start_auto в %s\n' "$initd_tmp_file" >&2
+                 rm -f "$initd_tmp_file"
+                 return 1
+             }
         fi
         if [ -n "$start_delay_val" ]; then
-             sed -i "s|^start_delay=.*|start_delay=$start_delay_val|" "$initd_tmp_file"
+             sed -i "s|^start_delay=.*|start_delay=$start_delay_val|" "$initd_tmp_file" || {
+                 printf '  Ошибка: не удалось обновить start_delay в %s\n' "$initd_tmp_file" >&2
+                 rm -f "$initd_tmp_file"
+                 return 1
+             }
         fi
 
         if [ -n "$source_main_file" ] && [ -f "$source_main_file" ]; then
             for var in $variables_to_extract; do
                 value=$(grep -m1 "^${var}=" "$source_main_file") || continue
-                escaped_value=$(printf '%s\n' "$value" | sed 's:[&#/]:\\&:g')
+                escaped_value=$(printf '%s\n' "$value" | sed 's:[\\&#/]:\\&:g')
                 position=$(grep -n "^${var}=" "$initd_tmp_file" | head -n 1 | cut -d: -f1)
-                [ -n "$position" ] && sed -i "${position}s#.*#${escaped_value}#" "$initd_tmp_file"
+                if [ -n "$position" ]; then
+                    sed -i "${position}s#.*#${escaped_value}#" "$initd_tmp_file" || {
+                        printf '  Ошибка: не удалось перенести %s в %s\n' "$var" "$initd_tmp_file" >&2
+                        rm -f "$initd_tmp_file"
+                        return 1
+                    }
+                fi
             done
         fi
     fi
 
-    chmod +x "$initd_tmp_file"
-    mv -f "$initd_tmp_file" "$initd_file" || { rm -f "$initd_tmp_file"; exit 1; }
+    if ! sh -n "$initd_tmp_file"; then
+        printf '  Ошибка: синтаксическая проверка %s не пройдена; %s оставлен без изменений\n' "$initd_tmp_file" "$initd_file" >&2
+        rm -f "$initd_tmp_file"
+        return 1
+    fi
+    if ! chmod +x "$initd_tmp_file"; then
+        printf '  Ошибка: не удалось сделать %s исполняемым; %s оставлен без изменений\n' "$initd_tmp_file" "$initd_file" >&2
+        rm -f "$initd_tmp_file"
+        return 1
+    fi
+    mv -f "$initd_tmp_file" "$initd_file" || {
+        printf '  Ошибка: не удалось записать %s\n' "$initd_file" >&2
+        rm -f "$initd_tmp_file"
+        return 1
+    }
 
     # Пропущенный $ ломал очистку легаси S99xkeenstart при апгрейде с 1.x
     rm -f "$old_initd_file" "$old_start_file" "$pre_initd_file"
@@ -204,7 +225,7 @@ EOF
 #443
 #596:599
 
-# Добавьте по образцу (БЕЗ СИМВОЛА #) единичные порты и диапазоны для их проскирования
+# Добавьте по образцу (БЕЗ СИМВОЛА #) единичные порты и диапазоны для их проксирования
 EOF
     fi
     if [ ! -f "$xkeen_config" ]; then

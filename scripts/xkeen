@@ -569,7 +569,7 @@ while [ $# -gt 0 ]; do
                 fixed_register_packages
 
                 migrate_ports_from_initd
-                register_xkeen_initd
+                register_xkeen_initd || exit 1
                 create_xkeen_cfg
                 sleep 2
 
@@ -754,7 +754,7 @@ while [ $# -gt 0 ]; do
             logs_register_xkeen_status_info_console
 
             migrate_ports_from_initd
-            register_xkeen_initd
+            register_xkeen_initd || exit 1
             create_xkeen_cfg
 
             fixed_register_packages
@@ -917,7 +917,7 @@ while [ $# -gt 0 ]; do
             new_features
             register_cron_initd
             migrate_ports_from_initd
-            register_xkeen_initd
+            register_xkeen_initd || exit 1
             create_xkeen_cfg
             chmod 700 "$xkeen_cfg" 2>/dev/null
             chmod 600 "$xkeen_config" 2>/dev/null
@@ -1243,7 +1243,10 @@ while [ $# -gt 0 ]; do
 
             init_directories
             migrate_ports_from_initd
-            register_xkeen_initd
+            if ! register_xkeen_initd; then
+                echo -e "  Создание файла автозапуска XKeen ${red}не выполнено${reset}" >&2
+                exit 1
+            fi
             logs_register_xkeen_initd_info_console
             add_chmod_init
 
@@ -1551,7 +1554,7 @@ while [ $# -gt 0 ]; do
             new_features
             register_cron_initd
             migrate_ports_from_initd
-            register_xkeen_initd
+            register_xkeen_initd || exit 1
             create_xkeen_cfg
             choice_cancel_cron_select=true
             update_cron_geofile_task

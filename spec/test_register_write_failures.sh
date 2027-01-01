@@ -49,7 +49,9 @@ register_xkeen_list; rc=$?
 check 'list publication failure is returned' "$rc" 1
 check 'publication failure preserves previous registration list' "$(command cat "$register_dir/xkeen.list")" 'previous-list'
 unset -f mv
+chmod 600 "$register_dir/xkeen.list"
 register_xkeen_list; rc=$?
+check 'registration preserves private list mode' "$(find "$register_dir/xkeen.list" -perm 0600)" "$register_dir/xkeen.list"
 check 'normal xkeen.list publication succeeds' "$rc" 0
 grep -Fq "$xkeen_dir/subdir" "$register_dir/xkeen.list"
 check 'published xkeen.list contains discovered paths' "$?" 0
