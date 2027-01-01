@@ -112,5 +112,48 @@ check "mutex: протухший pid без гонки — обычный reclai
 
 rm -rf "$xkeen_rundir"
 
+# Проверяем медленного сборщика и свежий/старый пустой lock.
+for mode in flock mkdir; do
+    body=$(extract _lock_reap)
+    if [ "$mode" = mkdir ]; then
+        body=$(printf '%s\n' "$body" | sed 's/\[ -x "\$_lr_f" \]/false/')
+    elif [ ! -x /usr/bin/flock ] && [ ! -x /bin/flock ] && [ ! -x /opt/bin/flock ]; then
+        echo 'SKIP flock недоступен'
+        continue
+    fi
+    eval "$body"
+    xkeen_rundir=$(mktemp -d) || exit 1
+    lock="$xkeen_rundir/x.lock.d"
+    mkdir "$lock"
+    echo 999999 > "$lock/pid"
+    ( rm() { : > "$xkeen_rundir/inside"; sleep 5; command rm "$@"; }; _lock_reap "$lock" 999999 ) &
+    job=$!
+    tries=0
+    while [ ! -e "$xkeen_rundir/inside" ] && [ "$tries" -lt 10 ]; do
+        sleep 1
+        tries=$((tries + 1))
+    done
+    if _lock_reap "$lock" 999999; then rc=0; else rc=$?; fi
+    check "$mode: второй сборщик не обгоняет медленного" "$rc" 1
+    if wait "$job"; then rc=0; else rc=$?; fi
+    check "$mode: медленный сборщик снял lock" "$rc" 0
+    mkdir "$lock"
+    if _lock_reap "$lock" ""; then rc=0; else rc=$?; fi
+    check "$mode: свежий lock без pid не отбирается" "$rc:$([ -d "$lock" ] && echo kept)" 1:kept
+    touch -t 202001010000 "$lock"
+    if _lock_reap "$lock" ""; then rc=0; else rc=$?; fi
+    check "$mode: старый lock без pid снимается" "$rc" 0
+    rm -rf "$xkeen_rundir"
+done
+xkeen_rundir=$(mktemp -d) || exit 1
+lock="$xkeen_rundir/x.lock.d"
+mkdir "$lock" "$lock.reap"
+echo 999999 > "$lock/pid"
+touch -t 202001010000 "$lock.reap"
+_lock_reap "$lock" 999999 || :
+if _lock_reap "$lock" 999999; then rc=0; else rc=$?; fi
+check "mkdir: брошенный .reap восстанавливается" "$rc" 0
+rm -rf "$xkeen_rundir"
+
 printf '\n=== пройдено: %s, провалено: %s ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

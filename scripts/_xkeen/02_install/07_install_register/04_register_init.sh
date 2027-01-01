@@ -4797,35 +4797,35 @@ _xkeen_read_self_pid() {
 # rc=0  — захватили; rc=1 — реальный конкурент; rc=2 — re-entrant
 # (тот же процесс уже владеет mutex'ом, например proxy_start вложенно
 # вызывает proxy_stop при TProxy 443-конфликте — не релизим).
-# Только сборщики мёртвого lock конкурируют за .reap. Пустой pid
-# может принадлежать процессу между mkdir и printf, его не отбираем.
+# Снятие брошенного lock. flock опционален; без него используется mkdir.
+# Пустой pid и старый .reap проверяются по возрасту, а не короткой паузе.
 _lock_reap() {
-    local dir="$1" pid="$2" rc=1
+    local dir="$1" pid="$2" _lr_flock="" _lr_f
     case "$pid" in
-        '')
-            # Пустой pid может означать процесс, убитый между mkdir и printf.
-            # Повторная проверка после паузы не даёт отобрать свежий lock.
-            usleep 200000 2>/dev/null || sleep 1
-            [ -d "$dir" ] || return 1
-            [ -z "$(cat "$dir/pid" 2>/dev/null)" ] || return 1
-            ;;
+        '') ;;
         0|*[!0-9]*) return 1 ;;
     esac
-    if ! mkdir "$dir.reap" 2>/dev/null; then
-        # Если сборщик умер и оставил $dir.reap, восстанавливаем после паузы.
-        usleep 200000 2>/dev/null || sleep 1
-        [ -d "$dir.reap" ] && rmdir "$dir.reap" 2>/dev/null
-        mkdir "$dir.reap" 2>/dev/null || return 1
-    fi
-    if [ -z "$pid" ]; then
-        if [ -z "$(cat "$dir/pid" 2>/dev/null)" ]; then
-            rm -rf "$dir" && rc=0
+    for _lr_f in /opt/bin/flock /usr/bin/flock /bin/flock; do
+        [ -x "$_lr_f" ] && { _lr_flock="$_lr_f"; break; }
+    done
+    (
+        if [ -n "$_lr_flock" ]; then
+            "$_lr_flock" -n 9 || exit 1
+        elif mkdir "$dir.reap" 2>/dev/null; then
+            trap 'rmdir "$dir.reap" 2>/dev/null' EXIT
+        else
+            [ -z "$(find "$dir.reap" -prune -mmin +1 2>/dev/null)" ] || rmdir "$dir.reap" 2>/dev/null
+            exit 1
         fi
-    elif [ "$(cat "$dir/pid" 2>/dev/null)" = "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
-        rm -rf "$dir" && rc=0
-    fi
-    rmdir "$dir.reap" 2>/dev/null
-    return "$rc"
+        owner=$(cat "$dir/pid" 2>/dev/null)
+        [ "$owner" = "$pid" ] || exit 1
+        if [ -z "$pid" ]; then
+            [ -n "$(find "$dir" -prune -mmin +1 2>/dev/null)" ] || exit 1
+        else
+            ! kill -0 "$pid" 2>/dev/null || exit 1
+        fi
+        rm -rf "$dir"
+    ) 9>>"$dir.flock"
 }
 
 _lock_drop() {
@@ -5115,14 +5115,18 @@ disable_killswitch() {
 # keep_killswitch на время очистки принудительно "on", после - прежнее значение:
 # restart-хвост по нему решает, печатать ли «Kill-switch остаётся включённым».
 emergency_clear() {
-    local retries=0
+    local retries=0 retries_max=50
+    [ "${1:-}" != watchdog ] || retries_max=600
     while :; do
         _acquire_proxy_mutex
         _ec_mutex_rc=$?
         [ "$_ec_mutex_rc" -eq 1 ] || break
-        if [ "$retries" -ge 50 ]; then
-            log_router "err" "Аварийная очистка: proxy.mutex занят"
-            return 1
+        if [ "${1:-}" = watchdog ] && { [ ! -f "$xkeen_rundir/ready" ] || proxy_status; }; then
+            return 2
+        fi
+        if [ "$retries" -ge "$retries_max" ]; then
+            log_router "err" "Аварийная очистка не выполнена: proxy.mutex занят. Выполните xkeen -stop"
+            return 3
         fi
         retries=$((retries + 1))
         usleep 100000 2>/dev/null || sleep 1
@@ -5716,8 +5720,11 @@ proxy_start() {
                                 echo -e "  ${green}Выполняется очистка${reset} правил прозрачного проксирования"
                                 log_router "err" "Ядро $core_title аварийно завершилось после запуска"
                                 emergency_clear watchdog
-                                [ $? -ne 2 ] || exit 0
-                                if [ "$killswitch" = "on" ]; then
+                                _wd_rc=$?
+                                [ "$_wd_rc" -ne 2 ] || exit 0
+                                if [ "$_wd_rc" -eq 3 ]; then
+                                    echo -e "  ${red}Очистка не выполнена${reset}: идёт другая операция. Выполните ${yellow}xkeen -stop${reset}"
+                                elif [ "$killswitch" = "on" ]; then
                                     if [ -f "$xkeen_rundir/ks.hold" ]; then
                                         echo -e "  ${red}Kill-switch активен${reset}: трафик политик XKeen заблокирован до явного ${yellow}stop${reset}/${yellow}start${reset}"
                                     else
