@@ -287,6 +287,44 @@ proxy_pids() {
 
 proxy_status() { [ -n "$(proxy_pids)" ]; }
 
+# Снятие брошенного lock. flock опционален; без него используется mkdir.
+# Пустой pid и старый .reap проверяются по возрасту, а не короткой паузе.
+_lock_reap() {
+    local dir="$1" pid="$2" _lr_flock="" _lr_f
+    case "$pid" in
+        '') ;;
+        0|*[!0-9]*) return 1 ;;
+    esac
+    for _lr_f in /opt/bin/flock /usr/bin/flock /bin/flock; do
+        [ -x "$_lr_f" ] && { _lr_flock="$_lr_f"; break; }
+    done
+    (
+        if [ -n "$_lr_flock" ]; then
+            "$_lr_flock" -n 9 || exit 1
+        elif mkdir "$dir.reap" 2>/dev/null; then
+            trap 'rmdir "$dir.reap" 2>/dev/null' EXIT
+        else
+            [ -z "$(find "$dir.reap" -prune -mmin +1 2>/dev/null)" ] || rmdir "$dir.reap" 2>/dev/null
+            exit 1
+        fi
+        owner=$(cat "$dir/pid" 2>/dev/null)
+        [ "$owner" = "$pid" ] || exit 1
+        if [ -z "$pid" ]; then
+            [ -n "$(find "$dir" -prune -mmin +1 2>/dev/null)" ] || exit 1
+        else
+            ! kill -0 "$pid" 2>/dev/null || exit 1
+        fi
+        rm -rf "$dir"
+    ) 9>>"$dir.flock"
+}
+
+_lock_drop() {
+    local owner=""
+    read -r owner < "$1/pid" || [ -n "$owner" ] || return 1
+    [ "$owner" = "$2" ] || return 1
+    rm -rf "$1"
+}
+
 # Атомарный single-instance guard на cold_start. mkdir — POSIX-атомарен,
 # единственный надёжный lock в busybox-ash без flock. Закрывает гонку
 # повторного S05xkeen start от NDM (fs.d + init.d + reconnect-триггеры).
@@ -296,27 +334,26 @@ proxy_status() { [ -n "$(proxy_pids)" ]; }
 # текущий $$ это caller (S05xkeen start), который завершается сразу;
 # проверка живости должна идти по PID фонового cold_start ($!).
 _acquire_coldstart_guard() {
-    if mkdir "$xkeen_rundir/coldstart.lock.d" 2>/dev/null; then
-        printf '%s\n' "$$" > "$xkeen_rundir/coldstart.lock.d/pid"
-        : > "$xkeen_rundir/coldstart.lock"
-        return 0
-    fi
-    _gpid=$(cat "$xkeen_rundir/coldstart.lock.d/pid" 2>/dev/null)
-    if [ -z "$_gpid" ]; then
-        usleep 100000 2>/dev/null || sleep 1
+    if ! mkdir "$xkeen_rundir/coldstart.lock.d" 2>/dev/null; then
         _gpid=$(cat "$xkeen_rundir/coldstart.lock.d/pid" 2>/dev/null)
+        if [ -z "$_gpid" ]; then
+            usleep 100000 2>/dev/null || sleep 1
+            _gpid=$(cat "$xkeen_rundir/coldstart.lock.d/pid" 2>/dev/null)
+        fi
+        if [ -n "$_gpid" ] && kill -0 "$_gpid" 2>/dev/null; then
+            return 1
+        fi
+        # Проверка владельца и удаление должны идти под одним замком: иначе
+        # между ними другой процесс успевает занять каталог, и мы сносим его.
+        # Второй вызов нужен без flock: первый мог лишь убрать брошенный .reap,
+        # а повторного автозапуска может не быть. Каталог исчез сам (его снял
+        # release) — guard свободен, занимаем.
+        _lock_reap "$xkeen_rundir/coldstart.lock.d" "$_gpid" ||
+            _lock_reap "$xkeen_rundir/coldstart.lock.d" "$_gpid" ||
+            [ ! -d "$xkeen_rundir/coldstart.lock.d" ] || return 1
+        mkdir "$xkeen_rundir/coldstart.lock.d" 2>/dev/null || return 1
     fi
-    if [ -n "$_gpid" ] && kill -0 "$_gpid" 2>/dev/null; then
-        return 1
-    fi
-    # Замок с пустым pid после ожидания или с мёртвым владельцем — stale.
-    # Recheck перед rm -rf: между чтением протухшего pid выше и этой строкой
-    # другой процесс мог успеть сделать свой mkdir+printf — не сносим чужой
-    # свежий lock.
-    [ "$(cat "$xkeen_rundir/coldstart.lock.d/pid" 2>/dev/null)" = "$_gpid" ] || return 1
-    rm -rf "$xkeen_rundir/coldstart.lock.d"
-    mkdir "$xkeen_rundir/coldstart.lock.d" 2>/dev/null || return 1
-    printf '%s\n' "$$" > "$xkeen_rundir/coldstart.lock.d/pid"
+    printf '%s\n' "$$" > "$xkeen_rundir/coldstart.lock.d/pid" || { rm -rf "$xkeen_rundir/coldstart.lock.d"; return 1; }
     : > "$xkeen_rundir/coldstart.lock"
     return 0
 }
@@ -4807,18 +4844,19 @@ info_health_binary() {
 
 _release_coldstart_guard() {
     _gpid=$(cat "$xkeen_rundir/coldstart.lock.d/pid" 2>/dev/null)
-    if [ -z "$_gpid" ] || [ "$_gpid" = "$$" ]; then
-        rm -rf "$xkeen_rundir/coldstart.lock.d"
-        rm -f "$xkeen_rundir/coldstart.lock"
-        return 0
+    if [ "$_gpid" = "$$" ]; then
+        _lock_drop "$xkeen_rundir/coldstart.lock.d" "$$" || return 0
+    elif [ -d "$xkeen_rundir/coldstart.lock.d" ]; then
+        # Владелец мёртв (например, после emergency_clear, где $$ — это hook,
+        # а не cold_start): замок протух, чистим, а не оставляем до следующего
+        # _acquire. Живого чужого владельца не трогаем, в том числе того, кто
+        # занял guard уже после чтения pid: _lock_reap сверяет его под замком.
+        if [ -n "$_gpid" ] && kill -0 "$_gpid" 2>/dev/null; then
+            return 0
+        fi
+        _lock_reap "$xkeen_rundir/coldstart.lock.d" "$_gpid" || return 0
     fi
-    # Владелец мёртв (например, после emergency_clear, где $$ — это hook,
-    # а не cold_start): замок протух, чистим, а не оставляем до следующего
-    # _acquire. Живого чужого владельца не трогаем.
-    if ! kill -0 "$_gpid" 2>/dev/null; then
-        rm -rf "$xkeen_rundir/coldstart.lock.d"
-        rm -f "$xkeen_rundir/coldstart.lock"
-    fi
+    rm -f "$xkeen_rundir/coldstart.lock"
     return 0
 }
 
@@ -4836,44 +4874,6 @@ _xkeen_read_self_pid() {
 # rc=0  — захватили; rc=1 — реальный конкурент; rc=2 — re-entrant
 # (тот же процесс уже владеет mutex'ом, например proxy_start вложенно
 # вызывает proxy_stop при TProxy 443-конфликте — не релизим).
-# Снятие брошенного lock. flock опционален; без него используется mkdir.
-# Пустой pid и старый .reap проверяются по возрасту, а не короткой паузе.
-_lock_reap() {
-    local dir="$1" pid="$2" _lr_flock="" _lr_f
-    case "$pid" in
-        '') ;;
-        0|*[!0-9]*) return 1 ;;
-    esac
-    for _lr_f in /opt/bin/flock /usr/bin/flock /bin/flock; do
-        [ -x "$_lr_f" ] && { _lr_flock="$_lr_f"; break; }
-    done
-    (
-        if [ -n "$_lr_flock" ]; then
-            "$_lr_flock" -n 9 || exit 1
-        elif mkdir "$dir.reap" 2>/dev/null; then
-            trap 'rmdir "$dir.reap" 2>/dev/null' EXIT
-        else
-            [ -z "$(find "$dir.reap" -prune -mmin +1 2>/dev/null)" ] || rmdir "$dir.reap" 2>/dev/null
-            exit 1
-        fi
-        owner=$(cat "$dir/pid" 2>/dev/null)
-        [ "$owner" = "$pid" ] || exit 1
-        if [ -z "$pid" ]; then
-            [ -n "$(find "$dir" -prune -mmin +1 2>/dev/null)" ] || exit 1
-        else
-            ! kill -0 "$pid" 2>/dev/null || exit 1
-        fi
-        rm -rf "$dir"
-    ) 9>>"$dir.flock"
-}
-
-_lock_drop() {
-    local owner=""
-    read -r owner < "$1/pid" || [ -n "$owner" ] || return 1
-    [ "$owner" = "$2" ] || return 1
-    rm -rf "$1"
-}
-
 _acquire_proxy_mutex() {
     local _self_pid
     _xkeen_read_self_pid || return 1

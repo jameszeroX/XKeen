@@ -43,7 +43,7 @@ race_double_acquire_count() {
 
     slow_body=$(printf '%s\n' "$body" \
         | sed "1s/^${fn}/slow_${fn}/" \
-        | sed "/^    ${readvar}=\\\$(cat /a\\
+        | sed "/^ *${readvar}=\\\$(cat /a\\
         sleep 1")
     fast_body=$(printf '%s\n' "$body" | sed "1s/^${fn}/fast_${fn}/")
 
@@ -145,6 +145,76 @@ for mode in flock mkdir; do
     check "$mode: старый lock без pid снимается" "$rc" 0
     rm -rf "$xkeen_rundir"
 done
+# Coldstart guard: конкурент приходит, когда первый уже проверил владельца,
+# но ещё не удалил каталог. Плюс lock без pid: свежий чужой, старый брошен.
+eval "$(extract _acquire_coldstart_guard)"
+eval "$(extract _release_coldstart_guard)"
+eval "$(extract _lock_drop)"
+for mode in flock mkdir; do
+    body=$(extract _lock_reap)
+    if [ "$mode" = mkdir ]; then
+        body=$(printf '%s\n' "$body" | sed 's/\[ -x "\$_lr_f" \]/false/')
+    elif [ ! -x /usr/bin/flock ] && [ ! -x /bin/flock ] && [ ! -x /opt/bin/flock ]; then
+        echo 'SKIP flock недоступен'
+        continue
+    fi
+    eval "$body"
+    xkeen_rundir=$(mktemp -d) || exit 1
+    lock="$xkeen_rundir/coldstart.lock.d"
+    mkdir "$lock"
+    echo 999999 > "$lock/pid"
+    ( rm() { : > "$xkeen_rundir/inside"; sleep 3; command rm "$@"; }; _acquire_coldstart_guard ) &
+    job=$!
+    tries=0
+    while [ ! -e "$xkeen_rundir/inside" ] && [ "$tries" -lt 10 ]; do
+        sleep 1
+        tries=$((tries + 1))
+    done
+    if _acquire_coldstart_guard; then rc=0; else rc=$?; fi
+    if wait "$job"; then rc="$rc:0"; else rc="$rc:$?"; fi
+    check "$mode: coldstart guard достаётся только первому" "$rc" 1:0
+    rm -rf "$lock"
+    mkdir "$lock"
+    if _acquire_coldstart_guard; then rc=0; else rc=$?; fi
+    check "$mode: свежий coldstart lock без pid не отбирается" "$rc" 1
+    touch -t 202001010000 "$lock"
+    if _acquire_coldstart_guard; then rc=0; else rc=$?; fi
+    check "$mode: старый coldstart lock без pid снимается" "$rc:$(cat "$lock/pid")" "0:$$"
+    # release прочитал мёртвого владельца, а guard тем временем занял живой.
+    echo 999999 > "$lock/pid"
+    rm -f "$xkeen_rundir/inside"
+    (
+        cat() {
+            command cat "$@"
+            [ -e "$xkeen_rundir/inside" ] || { : > "$xkeen_rundir/inside"; sleep 3; }
+        }
+        _release_coldstart_guard
+    ) &
+    job=$!
+    tries=0
+    while [ ! -e "$xkeen_rundir/inside" ] && [ "$tries" -lt 10 ]; do
+        sleep 1
+        tries=$((tries + 1))
+    done
+    echo "$$" > "$lock/pid"
+    wait "$job"
+    check "$mode: release не сносит guard нового владельца" "$(cat "$lock/pid" 2>/dev/null)" "$$"
+    _release_coldstart_guard
+    check "$mode: release снимает свой guard" "$([ -d "$lock" ] || echo gone)" gone
+    mkdir "$lock"
+    echo 999999 > "$lock/pid"
+    : > "$xkeen_rundir/coldstart.lock"
+    _release_coldstart_guard
+    check "$mode: release снимает guard мёртвого владельца" "$([ -d "$lock" ] || [ -e "$xkeen_rundir/coldstart.lock" ] || echo gone)" gone
+    rm -rf "$xkeen_rundir"
+done
+
+# Автозапуск берёт guard посреди файла: определение ниже вызова дало бы
+# "not found", и роутер не поднял бы прокси после аварийно брошенного lock.
+defined=$(grep -n '^_lock_reap() {' "$SRC" | cut -d: -f1)
+called=$(grep -n '^ *_acquire_coldstart_guard || exit 0' "$SRC" | cut -d: -f1)
+check "_lock_reap определён до автозапуска" "$([ "${defined:-999999}" -lt "${called:-0}" ] && echo yes)" yes
+
 xkeen_rundir=$(mktemp -d) || exit 1
 lock="$xkeen_rundir/x.lock.d"
 mkdir "$lock" "$lock.reap"
@@ -153,6 +223,23 @@ touch -t 202001010000 "$lock.reap"
 _lock_reap "$lock" 999999 || :
 if _lock_reap "$lock" 999999; then rc=0; else rc=$?; fi
 check "mkdir: брошенный .reap восстанавливается" "$rc" 0
+# _lock_reap здесь остался в варианте mkdir из последнего прохода цикла.
+rm -rf "$xkeen_rundir/coldstart.lock.d"
+mkdir "$xkeen_rundir/coldstart.lock.d" "$xkeen_rundir/coldstart.lock.d.reap"
+echo 999999 > "$xkeen_rundir/coldstart.lock.d/pid"
+touch -t 202001010000 "$xkeen_rundir/coldstart.lock.d.reap"
+if _acquire_coldstart_guard; then rc=0; else rc=$?; fi
+check "mkdir: брошенный .reap не срывает автозапуск" "$rc" 0
+# Guard сняли сразу после неудачного mkdir.
+echo 999999 > "$xkeen_rundir/coldstart.lock.d/pid"
+(
+    mkdir() {
+        [ ! -e "$xkeen_rundir/coldstart.lock.d" ] || { rm -rf "$xkeen_rundir/coldstart.lock.d"; return 1; }
+        command mkdir "$@"
+    }
+    _acquire_coldstart_guard
+)
+check "coldstart guard: снятый во время проверки занимается" "$?" 0
 rm -rf "$xkeen_rundir"
 
 printf '\n=== пройдено: %s, провалено: %s ===\n' "$pass" "$fail"
