@@ -1988,7 +1988,7 @@ while [ $# -gt 0 ]; do
                 _es_family="$2"
                 command -v "$_es_cmd" >/dev/null 2>&1 || return 0
                 for _es_table in nat mangle; do
-                    for _es_chain in xkeen xkeen_out; do
+                    for _es_chain in xkeen xkeen_out xkeen_force; do
                         echo "=== ${_es_cmd} -t ${_es_table} (${_es_family}/${_es_chain}) ==="
                         "$_es_cmd" -w -t "$_es_table" -nvL "$_es_chain" 2>/dev/null || :
                     done
@@ -2001,7 +2001,7 @@ while [ $# -gt 0 ]; do
             if command -v ipset >/dev/null 2>&1; then
                 echo "=== ipset (elements) ==="
                 _es_sets=$(ipset list -name 2>/dev/null)
-                for _s in geo_exclude geo_override user_exclude wan_exclude ext_exclude geo_exclude6 geo_override6 user_exclude6 wan_exclude6 ext_exclude6 xkeen_deny_mac; do
+                for _s in geo_exclude geo_override user_exclude wan_exclude ext_exclude geo_exclude6 geo_override6 user_exclude6 wan_exclude6 ext_exclude6 temp_exclude xkeen_deny_mac; do
                     if printf '%s\n' "$_es_sets" | grep -Fxq "$_s"; then
                         _cnt=$(ipset save "$_s" 2>/dev/null | grep -c '^add ') || _cnt=0
                         echo "  $_s: $_cnt"
@@ -2104,7 +2104,22 @@ while [ $# -gt 0 ]; do
                 echo "  dst $_chk_dst: geo-исключение отменено override"
             fi
 
+            case "$_chk_dst" in
+                *:*) ;;
+                *) if _exclude_test_set temp_exclude "$_chk_dst"; then
+                       echo "  dst $_chk_dst: IN temp_exclude"
+                       _chk_direct=1
+                   fi ;;
+            esac
+
             _chk_src_direct=0
+            case "$_chk_src" in
+                ''|*:*) ;;
+                *) if _exclude_test_set temp_exclude "$_chk_src"; then
+                       echo "  src $_chk_src: IN temp_exclude"
+                       _chk_src_direct=1
+                   fi ;;
+            esac
             if [ -n "$_chk_src" ]; then
                 case "$_chk_src" in *:*) _src_set=user_exclude6 ;; *) _src_set=user_exclude ;; esac
                 if _exclude_test_set "$_src_set" "$_chk_src"; then
@@ -2116,10 +2131,11 @@ while [ $# -gt 0 ]; do
             fi
 
             if [ "$_chk_direct" -eq 1 ] || [ "$_chk_src_direct" -eq 1 ]; then
-                echo "  Итог: ИСКЛЮЧЁН (трафик идёт напрямую, минуя прокси)"
+                echo "  Итог: найдено IPSet-исключение"
             else
-                echo "  Итог: ИДЁТ В ПРОКСИ"
+                echo "  Итог: в IPSet-исключениях не найден"
             fi
+            echo "  Не проверяются статические диапазоны (-d), порты, DSCP и политики"
             shift
             [ -n "$_chk_src" ] && shift
         ;;
