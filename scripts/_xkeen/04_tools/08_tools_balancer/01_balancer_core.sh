@@ -225,9 +225,17 @@ sb_lock_acquire_wait() {
         sb_lock_acquire
         _rc=$?
         [ "$_rc" -eq 0 ] && return 0
-        [ "$_rc" -eq 2 ] && return 1
+        if [ "$_rc" -eq 2 ]; then
+            echo "  Не удалось создать замок балансировки" >&2
+            return 1
+        fi
+        # Замер всех нод идёт долго: ждём его, но не бесконечно.
+        [ "$_tries" -eq 0 ] && echo "  Идёт замер, ожидание завершения..." >&2
         _tries=$((_tries + 1))
-        [ "$_tries" -ge 30 ] && return 1
+        if [ "$_tries" -ge 600 ]; then
+            echo "  Замок балансировки не освободился, команда не выполнена" >&2
+            return 1
+        fi
         sleep 1
     done
 }
