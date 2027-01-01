@@ -3618,7 +3618,7 @@ $_xkeen_v4_mangle_rules
         _cur_routes=$(ip -"$ip_version" route show table "$table_id" 2>/dev/null) || _cur_routes=""
         _source_routes=$(ip -"$ip_version" route show table "$source_table" 2>/dev/null) || return 1
         _cur_routes=$(printf '%s\n' "$_cur_routes" | sed -e 's/ linkdown//g' -e 's/ dead//g' -e 's/ expires [0-9]*sec//g')
-        _want_routes=$(printf '%s\n' "$_source_routes" | grep -v '^default\|^unreachable\|^blackhole' | sed -e 's/ linkdown//g' -e 's/ dead//g' -e 's/ expires [0-9]*sec//g')
+        _want_routes=$(printf '%s\n' "$_source_routes" | grep -v '^default\|^unreachable\|^blackhole\|^fe80:' | sed -e 's/ linkdown//g' -e 's/ dead//g' -e 's/ expires [0-9]*sec//g')
         if [ -n "$_cur_routes" ] && \
            printf '%s\n' "$_cur_routes" | grep -q '^local default dev lo' && \
            [ "$(printf '%s\n' "$_cur_routes" | grep -v '^local default dev lo' | sort)" = \
@@ -3630,16 +3630,19 @@ $_xkeen_v4_mangle_rules
         ip -"$ip_version" rule del fwmark "$table_mark" lookup "$table_id" >/dev/null 2>&1 || :
         ip -"$ip_version" route flush table "$table_id" >/dev/null 2>&1 || [ -z "$_cur_routes" ] || return 1
         ip -"$ip_version" route add local default dev lo table "$table_id" >/dev/null 2>&1 || return 1
+        # Отказ одного маршрута не должен оставлять TProxy без fwmark-правила.
+        _cr_rc=0
         while read -r route_line; do
             [ -n "$route_line" ] || continue
-            ip -"$ip_version" route add table "$table_id" $route_line >/dev/null 2>&1 || return 1
+            ip -"$ip_version" route add table "$table_id" $route_line >/dev/null 2>&1 || _cr_rc=1
         done <<ROUTES
 $_want_routes
 ROUTES
         ip -"$ip_version" rule add fwmark "$table_mark" lookup "$table_id" >/dev/null 2>&1 || return 1
         _cur_routes=$(ip -"$ip_version" route show table "$table_id" 2>/dev/null) || return 1
         printf '%s\n' "$_cur_routes" | grep -q '^local default dev lo' || return 1
-        ip -"$ip_version" rule show 2>/dev/null | grep -Eq "fwmark $table_mark lookup ${table_id}([[:space:]]|$)"
+        ip -"$ip_version" rule show 2>/dev/null | grep -Eq "fwmark $table_mark lookup ${table_id}([[:space:]]|$)" || return 1
+        return "$_cr_rc"
     }
 
     # Создание множественных правил multiport
@@ -4068,6 +4071,16 @@ USER_POLICIES_EOF
         fi
         mv -f "$_sw_file.tmp.$$" "$_sw_file" || { rm -f "$_sw_file.tmp.$$"; return 1; }
     }
+    # wan_ip — признак успешного прогона: без него следующее событие NDM
+    # не пойдёт по быстрому пути и повторит настройку.
+    _xkeen_save_wan_state() {
+        if [ "$_nf_rc" -ne 0 ]; then
+            rm -f "$_xkeen_wan_state"
+        elif [ -n "$_xkeen_cur_wan" ]; then
+            printf '%s' "$_xkeen_cur_wan" > "$_xkeen_wan_state"
+        fi
+    }
+
     _nf_rc=0
     if command -v ipset >/dev/null 2>&1; then
         if [ "$iptables_supported" = "true" ]; then
@@ -4112,6 +4125,7 @@ USER_POLICIES_EOF
         # здесь curl под lock только мешает соседним событиям NDM.
         if [ "$iptables_supported" = "true" ]; then _xkeen_refill_geo_if_empty geo_exclude "$ru_exclude_ipv4" inet || _nf_rc=1; fi
         if [ "$ip6tables_supported" = "true" ]; then _xkeen_refill_geo_if_empty geo_exclude6 "$ru_exclude_ipv6" inet6 || _nf_rc=1; fi
+        _xkeen_save_wan_state
         _xkeen_release_nf_lock
         _xkeen_sync_deny_mac_ipset || _nf_rc=1
         exit "$_nf_rc"
@@ -4122,7 +4136,7 @@ USER_POLICIES_EOF
         if [ "$ip6tables_supported" = "true" ]; then configure_route 6 || _nf_rc=1; fi
         if [ "$iptables_supported" = "true" ]; then _xkeen_refill_geo_if_empty geo_exclude "$ru_exclude_ipv4" inet || _nf_rc=1; fi
         if [ "$ip6tables_supported" = "true" ]; then _xkeen_refill_geo_if_empty geo_exclude6 "$ru_exclude_ipv6" inet6 || _nf_rc=1; fi
-        [ -n "$_xkeen_cur_wan" ] && printf '%s' "$_xkeen_cur_wan" > "$_xkeen_wan_state"
+        _xkeen_save_wan_state
         _xkeen_release_nf_lock
         _xkeen_sync_deny_mac_ipset || _nf_rc=1
         exit "$_nf_rc"
@@ -4191,12 +4205,13 @@ USER_POLICIES_EOF
         if [ "$iptables_supported" = "true" ]; then configure_route 4 || _nf_rc=1; fi
         if [ "$ip6tables_supported" = "true" ]; then configure_route 6 || _nf_rc=1; fi
         if ! _xkeen_apply; then
+            rm -f "$_xkeen_wan_state"
             _xkeen_release_nf_lock
             _xkeen_flush_udp_conntrack
             _xkeen_sync_deny_mac_ipset || :
             exit 1
         fi
-        [ -n "$_xkeen_cur_wan" ] && printf '%s' "$_xkeen_cur_wan" > "$_xkeen_wan_state"
+        _xkeen_save_wan_state
         _xkeen_release_nf_lock
         _xkeen_flush_udp_conntrack
         _xkeen_sync_deny_mac_ipset || _nf_rc=1
@@ -4256,6 +4271,7 @@ USER_POLICIES_EOF
     # Атомарно применяем все аккумулированные правила одним
     # iptables-restore --noflush per (family, table).
     if ! _xkeen_apply; then
+        rm -f "$_xkeen_wan_state"
         _xkeen_release_nf_lock
         _xkeen_flush_udp_conntrack
         _xkeen_sync_deny_mac_ipset
@@ -4268,10 +4284,11 @@ USER_POLICIES_EOF
 
     # Медленная часть (curl к hotspot API) — строго после восстановления
     # правил и после снятия nf-lock: см. комментарий у _xkeen_sync_deny_mac_ipset.
-    [ -n "$_xkeen_cur_wan" ] && printf '%s' "$_xkeen_cur_wan" > "$_xkeen_wan_state"
+    _xkeen_save_wan_state
     _xkeen_release_nf_lock
     _xkeen_flush_udp_conntrack
-    _xkeen_sync_deny_mac_ipset
+    _xkeen_sync_deny_mac_ipset || _nf_rc=1
+    exit "$_nf_rc"
 else
     # mkdir-lock с PID: обычный touch-файл залипал навсегда после OOM
     # посреди respawn mihomo из хука — следующие события NDM тихо no-op.
