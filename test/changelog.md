@@ -1,5 +1,21 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2027-01-01 14:52:45 MSK)
+
+Сборка из [`8f4c7cf`](https://github.com/jameszeroX/XKeen/commit/8f4c7cf7fb660a0359bf8ae48bcd07e7acec57c8).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/fe39411a58fe3e6733fd8b93134276d36b0eda6f/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`6ffd0cd...8f4c7cf`](https://github.com/jameszeroX/XKeen/compare/6ffd0cd360e0a9df0c86fa3defd66eb7f60a953a...8f4c7cf7fb660a0359bf8ae48bcd07e7acec57c8).
+
+###### Коммиты
+
+- fix(netfilter): propagate route rebuild, wan_exclude and geo refill errors ([`ac1d716`](https://github.com/jameszeroX/XKeen/commit/ac1d716a5d57b367ea95619d5cb5bbc0260bc187)) — rangerxxyy
+- fix(netfilter): address PR 357 audit blockers (empty table, linkdown strip, deferred exit, empty geo) ([`fddfc5d`](https://github.com/jameszeroX/XKeen/commit/fddfc5d4e543d7850cd137176697e83cd586471c)) — rangerxxyy
+- fix(netfilter): preserve fwmark rule on route failures and reset wan state on errors ([`8f4c7cf`](https://github.com/jameszeroX/XKeen/commit/8f4c7cf7fb660a0359bf8ae48bcd07e7acec57c8)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2027-01-01 13:34:30 MSK)
 
 Сборка из [`1768c08`](https://github.com/jameszeroX/XKeen/commit/1768c082842c5db703c92aa12fc7c1d449afb460).
