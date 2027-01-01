@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2027-01-01 15:32:55 MSK)
+
+Сборка из [`ef79425`](https://github.com/jameszeroX/XKeen/commit/ef7942520f237994fe0e1d75505a1db2f4ae2615).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/37a9ba0091a3b4c58424361c08b2c9e978d76384/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`1d5a2ed...ef79425`](https://github.com/jameszeroX/XKeen/compare/1d5a2ed27e2de5e9f9b793c524bc4b5e7d66d326...ef7942520f237994fe0e1d75505a1db2f4ae2615).
+
+###### Коммиты
+
+- fix(downloaders): pass known expected_size as minimum to fetch_with_mirrors ([`ef79425`](https://github.com/jameszeroX/XKeen/commit/ef7942520f237994fe0e1d75505a1db2f4ae2615)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2027-01-01 15:17:24 MSK)
 
 Сборка из [`d9d7395`](https://github.com/jameszeroX/XKeen/commit/d9d7395bd745e1f974b945e2eaa97070d52d2af8).
