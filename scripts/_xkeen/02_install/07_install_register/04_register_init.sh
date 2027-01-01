@@ -2721,6 +2721,16 @@ EOL
     inject_var port_donor "$port_donor"
     inject_var port_exclude "$port_exclude"
     inject_var policy_mark "$policy_mark"
+    _ex_uids=""
+    case "$_xkeen_json_cache" in
+        *uids*|*"\u"*)
+            _ex_uids=$(_xkeen_cached_json | jq -r '
+                .xkeen.exclude.uids | arrays | .[] |
+                select(type=="number" or type=="string") | tostring |
+                select(length>0 and (explode | all(.[]; (.>=48 and .<=57) or (.>=65 and .<=90) or (.>=97 and .<=122) or .==95 or .==45 or .==46)))' 2>/dev/null) || _ex_uids=""
+        ;;
+    esac
+    inject_var _ex_uids "$_ex_uids"
     inject_var policy_mark_full "$policy_mark_full"
     inject_var comment_tag "$comment_tag"
     inject_var comment "$comment"
@@ -3820,6 +3830,17 @@ USER_POLICIES_EOF
     }
 
     # Добавление цепочек для проксирования трафика Entware
+    # Пробное правило: `-m owner --help` проверяет только userspace, но не ядро.
+    _xkeen_owner_supported() {
+        _op_chain="xkeen_owner_probe"
+        "$1" -w -t "$2" -N "$_op_chain" 2>/dev/null || "$1" -w -t "$2" -F "$_op_chain" 2>/dev/null || return 1
+        "$1" -w -t "$2" -A "$_op_chain" -m owner --uid-owner 0 -j RETURN 2>/dev/null
+        _op_rc=$?
+        "$1" -w -t "$2" -F "$_op_chain" 2>/dev/null
+        "$1" -w -t "$2" -X "$_op_chain" 2>/dev/null
+        return "$_op_rc"
+    }
+
     add_output() {
         family="$1"
         table="$2"
@@ -3838,6 +3859,22 @@ USER_POLICIES_EOF
 
         ipt -A "$out_chain" -o lo $comment -j RETURN >/dev/null 2>&1
         ipt -A "$out_chain" -m mark --mark 255 $comment -j RETURN >/dev/null 2>&1
+
+        # Одно неизвестное имя или отсутствие xt_owner в ядре роняет restore всей
+        # таблицы, поэтому имена переводятся в UID, а match проверяется заранее.
+        if [ -n "$_ex_uids" ] && _xkeen_owner_supported "$family" "$table"; then
+            for _ex_uid in $_ex_uids; do
+                case "$_ex_uid" in
+                    *[!0-9]*) _ex_num=$(cat /opt/etc/passwd /etc/passwd 2>/dev/null | awk -F: -v u="$_ex_uid" '$1 == u {print $3; exit}') ;;
+                    *) _ex_num="$_ex_uid" ;;
+                esac
+                if [ -n "$_ex_num" ] && [ "$_ex_num" -le 4294967294 ] 2>/dev/null; then
+                    ipt -A "$out_chain" -m owner --uid-owner "$_ex_num" $comment -j RETURN >/dev/null 2>&1
+                else
+                    log_router "warn" "exclude.uids: пользователь $_ex_uid не найден, пропущен"
+                fi
+            done
+        fi
         policy_bypass_marks="$policy_mark $policy_mark_full"
 
         if [ -n "$bypass_policies" ]; then
