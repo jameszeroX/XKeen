@@ -1996,6 +1996,12 @@ while [ $# -gt 0 ]; do
                         echo -e "  ${red}Ошибка${reset}: ядро не поддерживает ipset timeout"
                         xkeen_rc=1; break
                     }
+                    if ! printf '%s\n' "$_tb_ip" | awk -F. '
+                        NR > 1 || NF != 4 { exit 1 }
+                        { for (i = 1; i <= 4; i++) if ($i !~ /^[0-9]+$/ || length($i) > 3 || $i + 0 > 255) exit 1 }'; then
+                        echo -e "  ${red}Ошибка${reset}: нужен одиночный IPv4 адрес: $_tb_ip"
+                        xkeen_rc=1; break
+                    fi
                     _tb_found=0
                     for _t in nat mangle; do
                         _tb_rules=$(iptables -w -t "$_t" -S 2>/dev/null) || {
@@ -2014,7 +2020,7 @@ while [ $# -gt 0 ]; do
                     done
                     [ "$_tb_found" = 1 ] || { echo "  Цепочка xkeen не найдена"; xkeen_rc=1; break; }
                     if ! ipset add temp_exclude "$_tb_ip" timeout "$_tb_sec" -exist 2>/dev/null; then
-                        echo -e "  ${red}Ошибка${reset}: некорректный IPv4 адрес: $_tb_ip"
+                        echo -e "  ${red}Ошибка${reset}: не удалось добавить $_tb_ip в temp_exclude"
                         xkeen_rc=1; break
                     fi
                     echo -e "  ${green}Добавлено${reset}: $_tb_ip в temp_exclude на ${_tb_sec}с"

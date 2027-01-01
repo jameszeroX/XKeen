@@ -3331,7 +3331,7 @@ $_xkeen_v4_mangle_rules
         ipt -I "$chain" 1 -m set --match-set "$geo_set" dst -m set ! --match-set "$override_set" dst $comment -j RETURN >/dev/null 2>&1
         # Набор создаётся всегда: правила должны попасть в кэш restore-блобов
         # ещё до первого `xkeen -temp-bypass add`.
-        if [ "$family" = "iptables" ] && ipset create temp_exclude hash:ip family inet timeout 0 -exist 2>/dev/null; then
+        if [ "$chain" = "$name_chain" ] && [ "$family" = "iptables" ] && ipset create temp_exclude hash:ip family inet timeout 0 -exist 2>/dev/null; then
             ipt -I "$chain" 1 -m set --match-set temp_exclude src $comment -j RETURN >/dev/null 2>&1
             ipt -I "$chain" 1 -m set --match-set temp_exclude dst $comment -j RETURN >/dev/null 2>&1
         fi
