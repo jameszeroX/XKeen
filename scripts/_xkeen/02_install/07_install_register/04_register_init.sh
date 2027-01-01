@@ -2350,7 +2350,7 @@ get_exclude_ip6() {
             select(type == "object" and .global == true and
                 (.prefix | type) == "string" and
                 ((."valid-lifetime" == "infinite") or
-                 ((."valid-lifetime" | tostring) | test("^[1-9][0-9]*$")))) |
+                 ((."valid-lifetime" | tonumber? // 0) | (. > 0 and floor == .)))) |
             .prefix
         else empty end' 2>/dev/null | awk -F/ '
         function valid_group(s) {

@@ -45,6 +45,8 @@ url_server='127.0.0.1:79'
 url_prefixes=$(sed -n 's/^url_prefixes="\(.*\)"/\1/p' "$source_file")
 name_chain=xkeen
 comment='-m comment --comment xkeen_rule'
+dscp_force_proxy_tag=''
+network_dscp_force_proxy=udp
 ipv6_local_prefixes=''
 ipv6_exclude_static=''
 mode_proxy_full=Other
