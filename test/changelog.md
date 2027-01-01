@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2027-01-01 15:10:28 MSK)
+
+Сборка из [`4add50f`](https://github.com/jameszeroX/XKeen/commit/4add50fd0649c7325a91804c5e5289ca788dcb15).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/55e1f4edc093df87f313d6293b83071e47c609df/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`6311f99...4add50f`](https://github.com/jameszeroX/XKeen/compare/6311f99834f051e48cd5d46742ee706baa1d32b8...4add50fd0649c7325a91804c5e5289ca788dcb15).
+
+###### Коммиты
+
+- fix(netfilter): copy multipath routes into the TProxy table as a whole ([`4add50f`](https://github.com/jameszeroX/XKeen/commit/4add50fd0649c7325a91804c5e5289ca788dcb15)) — Dmitry Avdonkin
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2027-01-01 15:07:59 MSK)
 
 Сборка из [`69762f3`](https://github.com/jameszeroX/XKeen/commit/69762f30fa64c6aba79c305560b158c7ed107d49).
