@@ -39,7 +39,7 @@ command() {
 }
 jq() {
     case "$1" in
-        -e) return 0 ;;
+        -e|-se) return 0 ;;
         -r)
             [ "$jq_extract_fail" -eq 0 ] || return 1
             printf 'AA:BB:CC:DD:EE:FF\n'

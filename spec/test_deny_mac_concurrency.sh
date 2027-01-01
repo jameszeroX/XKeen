@@ -29,7 +29,7 @@ curl_api() {
         printf '%s\n' '{"host":[{"access":"deny","mac":"aa:bb:cc:dd:ee:ff"},{"access":"permit","mac":"02:00:00:00:00:01"},{"access":"deny","mac":"invalid"}]}'
     fi
 }
-log_warning_router() { :; }
+log_router() { :; }
 logger() { :; }
 ipset() {
     case "$1" in
