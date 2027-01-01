@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2027-01-01 15:07:59 MSK)
+
+Сборка из [`69762f3`](https://github.com/jameszeroX/XKeen/commit/69762f30fa64c6aba79c305560b158c7ed107d49).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/6311f99834f051e48cd5d46742ee706baa1d32b8/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`fe39411...69762f3`](https://github.com/jameszeroX/XKeen/compare/fe39411a58fe3e6733fd8b93134276d36b0eda6f...69762f30fa64c6aba79c305560b158c7ed107d49).
+
+###### Коммиты
+
+- fix(ipv6): avoid jq Oniguruma test in prefix parsing ([`69762f3`](https://github.com/jameszeroX/XKeen/commit/69762f30fa64c6aba79c305560b158c7ed107d49)) — レンジャー
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2027-01-01 14:52:45 MSK)
 
 Сборка из [`8f4c7cf`](https://github.com/jameszeroX/XKeen/commit/8f4c7cf7fb660a0359bf8ae48bcd07e7acec57c8).
