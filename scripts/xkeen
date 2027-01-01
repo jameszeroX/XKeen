@@ -2018,23 +2018,27 @@ while [ $# -gt 0 ]; do
                 case "$_ev_ip" in *[!0-9A-Fa-f:.]*|'') return 1 ;; esac
                 case "$_ev_ip" in
                     *:*)
-                        awk -v ip="$_ev_ip" 'BEGIN {
+                        awk -v ip="$_ev_ip" 'function count_groups(part, a, n, i) {
+                            if (part == "") return 0
+                            n = split(part, a, ":")
+                            for (i = 1; i <= n; i++) {
+                                if (a[i] !~ /^[0-9A-Fa-f]+$/ || length(a[i]) > 4) return -100
+                            }
+                            return n
+                        }
+                        BEGIN {
                             if (index(ip, ":::")) exit 1
                             first = index(ip, "::")
                             if (first && index(substr(ip, first + 2), "::")) exit 1
-                            n = split(ip, halves, /::/)
-                            if (n > 2) exit 1
-                            count = 0
-                            for (h = 1; h <= n; h++) {
-                                if (halves[h] == "") continue
-                                m = split(halves[h], groups, ":")
-                                for (i = 1; i <= m; i++) {
-                                    if (groups[i] !~ /^[0-9A-Fa-f]+$/ || length(groups[i]) > 4) exit 1
-                                    count++
-                                }
+                            if (first) {
+                                left = substr(ip, 1, first - 1)
+                                right = substr(ip, first + 2)
+                                count = count_groups(left) + count_groups(right)
+                                if (count < 0 || count >= 8) exit 1
+                            } else {
+                                count = count_groups(ip)
+                                if (count != 8) exit 1
                             }
-                            if (n == 1 && count != 8) exit 1
-                            if (n == 2 && count >= 8) exit 1
                             exit 0
                         }'
                         ;;
