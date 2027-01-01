@@ -1,5 +1,22 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2027-01-01 15:41:59 MSK)
+
+Сборка из [`bddef9f`](https://github.com/jameszeroX/XKeen/commit/bddef9fb762debd3faab22a88c8f2482e7c8ceee).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/50aedd975ce4cc5db75bb77621442b5290b27708/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`37a9ba0...bddef9f`](https://github.com/jameszeroX/XKeen/compare/37a9ba0091a3b4c58424361c08b2c9e978d76384...bddef9fb762debd3faab22a88c8f2482e7c8ceee).
+
+###### Коммиты
+
+- fix(init): harden lock reclaim race, RCI poll budget and emergency_clear retries ([`6d065d2`](https://github.com/jameszeroX/XKeen/commit/6d065d200d3e54903daafa80e1cb6bd8461f42a7)) — rangerxxyy
+- fix(init): place lock helpers cleanly to avoid cross-PR conflicts ([`4f8ecff`](https://github.com/jameszeroX/XKeen/commit/4f8ecff5f87c29a7a7e3dd2df62167ac03d6663c)) — rangerxxyy
+- fix(init): address PR 358 audit blockers (api_cache JSON retries, empty/orphan lock reap, watchdog rc) ([`2c02e9a`](https://github.com/jameszeroX/XKeen/commit/2c02e9aa8c6b1df49bb587aacdf2d655301a6901)) — rangerxxyy
+- fix(init): serialize lock recovery and extend watchdog cleanup wait ([`bddef9f`](https://github.com/jameszeroX/XKeen/commit/bddef9fb762debd3faab22a88c8f2482e7c8ceee)) — レンジャー
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2027-01-01 15:32:55 MSK)
 
 Сборка из [`ef79425`](https://github.com/jameszeroX/XKeen/commit/ef7942520f237994fe0e1d75505a1db2f4ae2615).
