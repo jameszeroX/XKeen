@@ -3,6 +3,7 @@
 set -u
 
 root=${ROOT:-/repo}
+. "$root/scripts/_xkeen/01_info/10_info_cron_lock.sh"
 work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT INT TERM
 pass=0

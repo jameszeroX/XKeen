@@ -11,3 +11,4 @@
 . "$xinfo_dir/06_info_console.sh"
 . "$xinfo_dir/07_info_cron.sh"
 . "$xinfo_dir/08_info_router.sh"
+. "$xinfo_dir/10_info_cron_lock.sh"

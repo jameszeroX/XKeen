@@ -2,10 +2,7 @@
 install_cron() {
     (
     mkdir -p "$cron_dir" || exit 1
-    lock="$cron_dir/.xkeen-cron.lock"
-    mkdir "$lock" 2>/dev/null || { echo "  crontab занят" >&2; exit 1; }
-    trap 'rmdir "$lock"' EXIT
-    trap 'exit 1' HUP INT TERM
+    _xkeen_cron_lock || exit 1
     local cron_file_path cron_tmp
     cron_entry=
 

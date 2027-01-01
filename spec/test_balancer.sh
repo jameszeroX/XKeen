@@ -46,6 +46,7 @@ eval "$(awk '/^speed_balancer_settings\(\) \{/,/^\}/' /repo/scripts/_xkeen/01_in
 
 . /repo/scripts/_xkeen/04_tools/08_tools_balancer/01_balancer_core.sh
 . /repo/scripts/_xkeen/04_tools/08_tools_balancer/02_balancer_control.sh
+. /repo/scripts/_xkeen/01_info/10_info_cron_lock.sh
 
 # --- заглушки xray, curl и pidof -----------------------------------------
 # STUB_CURRENT — что балансировщик выбирает сейчас; STUB_SPEED_<node> в КБ*1024

@@ -2,6 +2,7 @@
 # Регрессионные тесты для PR: downloaders, geoipset traps/rc, cron delete, backups, choice_geodata, balancer.
 
 REPO="${XKEEN_REPO:-/repo}"
+. "$REPO/scripts/_xkeen/01_info/10_info_cron_lock.sh"
 [ -d "$REPO/scripts" ] || REPO="$(cd "$(dirname "$0")/.." && pwd)"
 
 pass=0; fail=0
