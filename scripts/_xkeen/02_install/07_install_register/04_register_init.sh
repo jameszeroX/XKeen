@@ -553,7 +553,7 @@ report_policy_name_warnings() {
 
 # GOMEMLIMIT для mihomo: доля RAM или абсолютный лимит из xkeen.json.
 # Дефолт — 50% RAM (сохраняет прежнее поведение). Внешний
-# GOMEMLIMIT в окружении всегда побеждает.
+# Здесь окружение приоритетнее автоматического расчёта. Явный core.env применяется перед exec.
 load_gomemlimit_settings() {
     gomemlimit_percent=50
     gomemlimit_mb=""
@@ -2787,7 +2787,7 @@ EOL
     fi
 
     # Встраиваем _xkeen_journal в proxy.sh без зависимости от /opt/sbin/.xkeen
-    sed -n '/^_xkeen_journal() {$/,/^}$/p' "$0" >> "$file_netfilter_hook"
+    sed -n '/^_xkeen_journal() {$/,/^}$/p; /^_lock_reap() {$/,/^}$/p; /^_lock_drop() {$/,/^}$/p; /^strip_json_comments() {$/,/^}$/p; /^_xkeen_cached_json() {$/,/^}$/p; /^_apply_core_env() {$/,/^}$/p' "$0" >> "$file_netfilter_hook"
 
     cat >> "$file_netfilter_hook" <<'EOL'
 
@@ -4276,7 +4276,7 @@ else
         xray)
             export XRAY_LOCATION_CONFDIR="$directory_xray_config"
             export XRAY_LOCATION_ASSET="$directory_xray_asset"
-            "$name_client" run >/dev/null 2>&1 &
+            ( _apply_core_env; exec "$name_client" run >/dev/null 2>&1 ) &
         ;;
         mihomo)
             export CLASH_HOME_DIR="$directory_configs_app"
@@ -4286,7 +4286,7 @@ else
             if [ -z "$GOMEMLIMIT" ] && [ -n "$gomemlimit_value" ]; then
                 export GOMEMLIMIT="$gomemlimit_value"
             fi
-            "$name_client" >/dev/null 2>&1 &
+            ( _apply_core_env; exec "$name_client" >/dev/null 2>&1 ) &
         ;;
     esac
     _probe=0
@@ -4948,6 +4948,42 @@ enable_killswitch() {
     fi
 }
 
+# Применяет пользовательские переменные окружения для ядра из xkeen.json
+# (xkeen.core.env). Вызывается внутри subshell перед exec ядра, не трогая
+# окружение самого S05xkeen и отфильтровывая опасные/системные имена.
+_apply_core_env() {
+    if [ "${_xkeen_json_cache_set:-0}" = 1 ]; then
+        case "$_xkeen_json_cache" in *env*|*"\u"*) ;; *) return 0 ;; esac
+    fi
+    [ -f "$xkeen_config" ] || return 0
+    local _ce_lines _ce_line _ce_k _ce_v
+    _ce_lines=$(_xkeen_cached_json | jq -sr '
+        if length == 1 then .[0] else {} end |
+        if type == "object" and (.xkeen | type == "object") and (.xkeen.core | type == "object") and (.xkeen.core.env | type == "object") then
+            .xkeen.core.env | to_entries[] |
+            select(.value | type == "string" or type == "number" or type == "boolean") |
+            (.value | tostring) as $v |
+            select([.key, $v] | all(.[]; explode | all(.[]; . != 0))) |
+            select((($v | contains("\n")) or ($v | contains("\r")) or (.key | contains("\n")) or (.key | contains("\r")) or (.key | contains("="))) | not) |
+            "\(.key)=\($v)"
+        else empty end
+    ' 2>/dev/null) || return 0
+    [ -n "$_ce_lines" ] || return 0
+    while IFS= read -r _ce_line; do
+        [ -n "$_ce_line" ] || continue
+        _ce_k=${_ce_line%%=*}
+        _ce_v=${_ce_line#*=}
+        case "$_ce_k" in
+            ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;;
+            name_client|PATH|LD_*|IFS|ENV|BASH_ENV|HOME|SHELL|SSL_CERT_FILE|CLASH_HOME_DIR|XRAY_LOCATION_CONFDIR|XRAY_LOCATION_ASSET)
+                continue ;;
+        esac
+        export "$_ce_k=$_ce_v"
+    done <<EOF
+$_ce_lines
+EOF
+}
+
 _ks_load_marks_from_hook() {
     [ -f "$file_netfilter_hook" ] || return 1
     policy_mark=$(sed -n "s/^policy_mark='\(.*\)'\$/\1/p" "$file_netfilter_hook" | head -n1)
@@ -5532,13 +5568,13 @@ proxy_start() {
                         export XRAY_LOCATION_ASSET="$directory_xray_asset"
                         find "$directory_xray_config" -maxdepth 1 -name '._*.json' -type f -delete
                         if [ -n "$fd_out" ]; then
-                            nohup "$name_client" run >/dev/null 2>&1 &
+                            ( _apply_core_env; exec nohup "$name_client" run >/dev/null 2>&1 ) &
                             unset fd_out
                         else
                             if [ "$start_verbose" = "on" ]; then
-                                "$name_client" run &
+                                ( _apply_core_env; exec "$name_client" run ) &
                             else
-                                "$name_client" run >/dev/null 2>&1 &
+                                ( _apply_core_env; exec "$name_client" run >/dev/null 2>&1 ) &
                             fi
                         fi
                     ;;
@@ -5548,13 +5584,13 @@ proxy_start() {
                         # минимум 64MiB, внешний GOMEMLIMIT не игнорируется.
                         apply_gomemlimit
                         if [ -n "$fd_out" ]; then
-                            nohup "$name_client" >/dev/null 2>&1 &
+                            ( _apply_core_env; exec nohup "$name_client" >/dev/null 2>&1 ) &
                             unset fd_out
                         else
                             if [ "$start_verbose" = "on" ]; then
-                                "$name_client" &
+                                ( _apply_core_env; exec "$name_client" ) &
                             else
-                                "$name_client" >/dev/null 2>&1 &
+                                ( _apply_core_env; exec "$name_client" >/dev/null 2>&1 ) &
                             fi
                         fi
                         ;;
