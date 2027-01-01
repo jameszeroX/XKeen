@@ -3410,6 +3410,12 @@ $_xkeen_v4_mangle_rules
         esac
 
         ipt -I "$chain" 1 -m set --match-set "$geo_set" dst -m set ! --match-set "$override_set" dst $comment -j RETURN >/dev/null 2>&1
+        # Набор создаётся всегда: правила должны попасть в кэш restore-блобов
+        # ещё до первого `xkeen -temp-bypass add`.
+        if [ "$chain" = "$name_chain" ] && [ "$family" = "iptables" ] && ipset create temp_exclude hash:ip family inet timeout 0 -exist 2>/dev/null; then
+            ipt -I "$chain" 1 -m set --match-set temp_exclude src $comment -j RETURN >/dev/null 2>&1
+            ipt -I "$chain" 1 -m set --match-set temp_exclude dst $comment -j RETURN >/dev/null 2>&1
+        fi
     }
 
     add_reply_return() {
@@ -4152,6 +4158,7 @@ USER_POLICIES_EOF
             ipset create user_exclude hash:net family inet -exist 2>/dev/null
             ipset create geo_exclude hash:net family inet -exist 2>/dev/null
             ipset create geo_override hash:net family inet -exist 2>/dev/null
+            ipset create temp_exclude hash:ip family inet timeout 0 -exist 2>/dev/null
         fi
         if [ "$ip6tables_supported" = "true" ]; then
             ipset create ext_exclude6 hash:ip family inet6 -exist 2>/dev/null

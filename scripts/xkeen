@@ -2015,6 +2015,73 @@ while [ $# -gt 0 ]; do
         ;;
 
 
+        -temp-bypass)    # Временное исключение IP через ipset timeout (без рестарта ядра)
+            _tb_act="${2:-list}"
+            [ $# -ge 2 ] && shift
+            case "$_tb_act" in
+                add)
+                    _tb_ip="$2"; _tb_sec="${3-900}"
+                    [ -n "$_tb_ip" ] || { echo -e "  ${red}Ошибка${reset}: xkeen -temp-bypass add <ip> [seconds]"; xkeen_rc=1; break; }
+                    shift
+                    [ $# -ge 2 ] && shift
+                    case "$_tb_sec" in
+                        ''|0*|*[!0-9]*) _tb_sec_ok=0 ;;
+                        *) _tb_sec_ok=1 ;;
+                    esac
+                    if [ "$_tb_sec_ok" = 0 ] || ! [ "$_tb_sec" -le 2147483 ] 2>/dev/null; then
+                        echo "  Некорректный timeout: $_tb_sec (1–2147483 с)"
+                        xkeen_rc=1; break
+                    fi
+                    ipset create temp_exclude hash:ip family inet timeout 0 -exist 2>/dev/null || {
+                        echo -e "  ${red}Ошибка${reset}: ядро не поддерживает ipset timeout"
+                        xkeen_rc=1; break
+                    }
+                    if ! printf '%s\n' "$_tb_ip" | awk -F. '
+                        NR > 1 || NF != 4 { exit 1 }
+                        { for (i = 1; i <= 4; i++) if ($i !~ /^[0-9]+$/ || length($i) > 3 || $i + 0 > 255) exit 1 }'; then
+                        echo -e "  ${red}Ошибка${reset}: нужен одиночный IPv4 адрес: $_tb_ip"
+                        xkeen_rc=1; break
+                    fi
+                    _tb_found=0
+                    for _t in nat mangle; do
+                        _tb_rules=$(iptables -w -t "$_t" -S 2>/dev/null) || {
+                            echo "  Ошибка чтения таблицы $_t"
+                            xkeen_rc=1; break 2
+                        }
+                        printf '%s\n' "$_tb_rules" | grep -qx -- '-N xkeen' || continue
+                        _tb_found=1
+                        for _dir in src dst; do
+                            iptables -w -t "$_t" -C xkeen -m set --match-set temp_exclude "$_dir" -m comment --comment xkeen_rule -j RETURN >/dev/null 2>&1 || \
+                            iptables -w -t "$_t" -I xkeen 1 -m set --match-set temp_exclude "$_dir" -m comment --comment xkeen_rule -j RETURN || {
+                                echo "  Ошибка добавления правила $_t/xkeen ($_dir)"
+                                xkeen_rc=1; break 3
+                            }
+                        done
+                    done
+                    [ "$_tb_found" = 1 ] || { echo "  Цепочка xkeen не найдена"; xkeen_rc=1; break; }
+                    if ! ipset add temp_exclude "$_tb_ip" timeout "$_tb_sec" -exist 2>/dev/null; then
+                        echo -e "  ${red}Ошибка${reset}: не удалось добавить $_tb_ip в temp_exclude"
+                        xkeen_rc=1; break
+                    fi
+                    echo -e "  ${green}Добавлено${reset}: $_tb_ip в temp_exclude на ${_tb_sec}с"
+                ;;
+                del)
+                    _tb_ip="$2"
+                    [ -n "$_tb_ip" ] || { echo -e "  ${red}Ошибка${reset}: xkeen -temp-bypass del <ip>"; xkeen_rc=1; break; }
+                    shift
+                    ipset del temp_exclude "$_tb_ip" -exist 2>/dev/null || { xkeen_rc=1; break; }
+                    echo -e "  ${green}Удалено${reset}: $_tb_ip из temp_exclude"
+                ;;
+                list)
+                    ipset list temp_exclude 2>/dev/null || echo "  temp_exclude пуст или ещё не создан"
+                ;;
+                *)
+                    echo -e "  ${red}Ошибка${reset}: использование: xkeen -temp-bypass <add|del|list> [ip] [seconds]"
+                    xkeen_rc=1
+                ;;
+            esac
+        ;;
+
         -sb)    # Балансировка outbound по фактической скорости
             action=$(sb_command_arg "$2")
             [ -n "$action" ] && shift
