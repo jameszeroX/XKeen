@@ -5867,6 +5867,13 @@ proxy_stop() {
         done
         echo -e "  ${red}Не удалось остановить${reset} ${yellow}XKeen${reset}"
         log_error_terminal "Не удалось остановить ${yellow}XKeen${reset}"
+        if proxy_status; then
+            if [ "$mode_proxy" != "Other" ] && _apply_startup_hook; then
+                log_warning_terminal "Ядро всё ещё работает; правила перехвата восстановлены"
+            else
+                log_warning_terminal "Ядро всё ещё работает, но правила перехвата сняты"
+            fi
+        fi
         if [ "$_pstop_mutex_rc" -eq 0 ]; then
             _release_proxy_mutex
             trap - INT TERM HUP EXIT
