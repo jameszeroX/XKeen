@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2027-01-01 15:17:24 MSK)
+
+Сборка из [`d9d7395`](https://github.com/jameszeroX/XKeen/commit/d9d7395bd745e1f974b945e2eaa97070d52d2af8).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/1d5a2ed27e2de5e9f9b793c524bc4b5e7d66d326/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`55e1f4e...d9d7395`](https://github.com/jameszeroX/XKeen/compare/55e1f4edc093df87f313d6293b83071e47c609df...d9d7395bd745e1f974b945e2eaa97070d52d2af8).
+
+###### Коммиты
+
+- fix(install): validate xkeen and _xkeen/import.sh syntax and chmod before promotion ([`d9d7395`](https://github.com/jameszeroX/XKeen/commit/d9d7395bd745e1f974b945e2eaa97070d52d2af8)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2027-01-01 15:10:28 MSK)
 
 Сборка из [`4add50f`](https://github.com/jameszeroX/XKeen/commit/4add50fd0649c7325a91804c5e5289ca788dcb15).
