@@ -56,7 +56,11 @@ _manage_delay() {
         done=1
     }
     {print}
-    ' "$initd_file" > "$tmpfile" && mv "$tmpfile" "$initd_file"
+    ' "$initd_file" > "$tmpfile" && mv "$tmpfile" "$initd_file" || {
+        rm -f "$tmpfile"
+        echo -e "  ${red}Ошибка${reset}: не удалось обновить параметр"
+        return 1
+    }
 
     if [ "$(_get_delay_param "$param_name" "$initd_file")" = "$new_delay" ]; then
         echo -e "  Установлена задержка ${display_name} ${yellow}${new_delay} секунд(ы)${reset}"

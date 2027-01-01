@@ -35,6 +35,9 @@ check 'port write failure reaches CLI wrapper' "$rc" 1
 check 'port write failure skips restart' "$chmod_calls" 0
 
 add_ports_donor() { return 0; }
+apply_port_change add_ports_donor 1234
+check 'no change skips restart' "$chmod_calls" 0
+add_ports_donor() { _ports_published=1; }
 restart_rc=1
 apply_port_change add_ports_donor 1234 >/dev/null 2>&1
 rc=$?
@@ -49,6 +52,32 @@ for fn in add_ports_donor del_ports_donor add_ports_exclude del_ports_exclude; d
     grep -Fq "apply_port_change $fn" "$file"
     check "$fn CLI uses checked update wrapper" "$?" 0
 done
+
+(
+    # shellcheck disable=SC1091
+    . "$root/scripts/_xkeen/04_tools/01_tools_ports.sh"
+    tmp=$(mktemp -d) || exit 1
+    trap 'rm -rf "$tmp"' EXIT
+    file_port_proxying="$tmp/ports"
+    file_port_exclude="$tmp/exclude"
+    printf '1234\n' > "$file_port_proxying"
+    proxy_running=true
+    chmod_calls=0
+    yellow='' reset='' green='' red=''
+    confirm_deletion() { return 1; }
+    apply_port_change del_ports_donor 1234 >/dev/null || exit 1
+    apply_port_change del_ports_donor 9999 >/dev/null || exit 1
+    apply_port_change add_ports_donor 2345 99999 >/dev/null && exit 1
+    apply_port_change del_ports_donor 1234 99999 >/dev/null && exit 1
+    sed() {
+        for last do :; done
+        [ "$last" = "$file_port_proxying" ] && return 1
+        command sed "$@"
+    }
+    apply_port_change add_ports_donor 2345 >/dev/null && exit 1
+    [ "$chmod_calls" = 0 ] && [ "$(cat "$file_port_proxying")" = 1234 ]
+)
+check 'cancel, missing port and read failure preserve list and skip restart' "$?" 0
 
 printf '\n=== passed: %s, failed: %s ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

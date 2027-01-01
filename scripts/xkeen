@@ -25,10 +25,11 @@ add_chmod_init() {
 }
 
 apply_port_change() {
-    local _port_change
+    local _port_change _ports_published=0
     _port_change="$1"
     shift
     "$_port_change" "$@" || return 1
+    [ "$_ports_published" = 1 ] || return 0
     sleep 2
     add_chmod_init
     if is_proxy_running; then
@@ -568,8 +569,8 @@ while [ $# -gt 0 ]; do
 
                 fixed_register_packages
 
-                migrate_ports_from_initd
-                register_xkeen_initd
+                migrate_ports_from_initd || { echo "  Не удалось перенести порты" >&2; exit 1; }
+                register_xkeen_initd || { echo "  Не удалось создать S05xkeen" >&2; exit 1; }
                 create_xkeen_cfg
                 sleep 2
 
@@ -753,8 +754,8 @@ while [ $# -gt 0 ]; do
             register_xkeen_status
             logs_register_xkeen_status_info_console
 
-            migrate_ports_from_initd
-            register_xkeen_initd
+            migrate_ports_from_initd || { echo "  Не удалось перенести порты" >&2; exit 1; }
+            register_xkeen_initd || { echo "  Не удалось создать S05xkeen" >&2; exit 1; }
             create_xkeen_cfg
 
             fixed_register_packages
@@ -914,10 +915,10 @@ while [ $# -gt 0 ]; do
             . "$xkeen_dir/import.sh"
             init_directories
             xkeen_set_info
-            new_features
-            register_cron_initd
-            migrate_ports_from_initd
-            register_xkeen_initd
+            new_features || exit 1
+            register_cron_initd || exit 1
+            migrate_ports_from_initd || { echo "  Не удалось перенести порты" >&2; exit 1; }
+            register_xkeen_initd || { echo "  Не удалось создать S05xkeen" >&2; exit 1; }
             create_xkeen_cfg
             chmod 700 "$xkeen_cfg" 2>/dev/null
             chmod 600 "$xkeen_config" 2>/dev/null
@@ -1242,8 +1243,8 @@ while [ $# -gt 0 ]; do
             sleep 1
 
             init_directories
-            migrate_ports_from_initd
-            register_xkeen_initd
+            migrate_ports_from_initd || { echo "  Не удалось перенести порты" >&2; exit 1; }
+            register_xkeen_initd || { echo "  Не удалось создать S05xkeen" >&2; exit 1; }
             logs_register_xkeen_initd_info_console
             add_chmod_init
 
@@ -1548,10 +1549,10 @@ while [ $# -gt 0 ]; do
             . "$xkeen_dir/import.sh"
             init_directories
             xkeen_set_info
-            new_features
-            register_cron_initd
-            migrate_ports_from_initd
-            register_xkeen_initd
+            new_features || exit 1
+            register_cron_initd || exit 1
+            migrate_ports_from_initd || { echo "  Не удалось перенести порты" >&2; exit 1; }
+            register_xkeen_initd || { echo "  Не удалось создать S05xkeen" >&2; exit 1; }
             create_xkeen_cfg
             choice_cancel_cron_select=true
             update_cron_geofile_task
@@ -1857,9 +1858,9 @@ while [ $# -gt 0 ]; do
         -di)    # Время ожидания инициализации роутера
             if [ -n "${2:-}" ] && [ "${2#-}" = "$2" ]; then
                 shift
-                delay_init "$1"
+                delay_init "$1" || xkeen_rc=1
             else
-                delay_init ""
+                delay_init "" || xkeen_rc=1
             fi
             add_chmod_init
         ;;
@@ -1868,9 +1869,9 @@ while [ $# -gt 0 ]; do
         -d)    # Время ожидания успешного запуска
             if [ -n "${2:-}" ] && [ "${2#-}" = "$2" ]; then
                 shift
-                delay_autostart "$1"
+                delay_autostart "$1" || xkeen_rc=1
             else
-                delay_autostart ""
+                delay_autostart "" || xkeen_rc=1
             fi
             add_chmod_init
         ;;

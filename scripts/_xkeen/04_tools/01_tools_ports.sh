@@ -2,9 +2,10 @@
 read_ports_file() {
     file="$1"
 
-    [ -f "$file" ] || return
+    [ -e "$file" ] || return 0
+    [ -f "$file" ] || return 1
 
-    raw_ports=$(sed -e 's/\r$//' -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$file" | tr '\n' ',')
+    raw_ports=$(sed -e 's/\r$//' -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$file") || return 1
     normalize_ports "$raw_ports"
 }
 
@@ -25,12 +26,15 @@ write_ports_file() {
         rm -f "$tmpfile"
         return 1
     fi
+    # Признак для apply_port_change в scripts/xkeen.
+    # shellcheck disable=SC2034
+    _ports_published=1
     return 0
 }
 
 # Функция нормализации портов
 normalize_ports() {
-    echo "$1" | tr ',' '\n' | awk '
+    echo "$1" | tr ',' '\n' | awk -v strict="${2:-0}" '
     function valid(p) {
         return (p ~ /^[0-9]+$/ && p >= 1 && p <= 65535)
     }
@@ -45,6 +49,7 @@ normalize_ports() {
 
         if (n == 1) {
             if (valid(a[1])) ports[a[1]]
+            else if (strict) invalid=1
         }
 
         else if (n == 2) {
@@ -59,11 +64,12 @@ normalize_ports() {
                 }
 
                 ports[start ":" end]
-            }
-        }
+            } else if (strict) invalid=1
+        } else if (strict) invalid=1
     }
 
     END {
+        if (invalid) exit
         for (p in ports)
             print p
     }
@@ -162,13 +168,18 @@ add_ports_donor() {
         return 1
     }
 
-    if [ -n "$(read_ports_file "$file_port_exclude")" ]; then
+    other_ports=$(read_ports_file "$file_port_exclude") || return 1
+    if [ -n "$other_ports" ]; then
         echo -e "  ${yellow}Внимание${reset}: вы добавляете порты проксирования, но уже заданы порты исключения
   Приоритет у портов проксирования, порты исключения будут проигнорированы"
     fi
 
-    new_ports=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')")
-    current_ports=$(read_ports_file "$file_port_proxying")
+    new_ports=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')" 1)
+    [ -z "$new_ports" ] && {
+        echo -e "  ${red}Ошибка${reset}: указаны некорректные порты"
+        return 1
+    }
+    current_ports=$(read_ports_file "$file_port_proxying") || return 1
     current_ports=$(normalize_ports "$current_ports")
     all_ports=$(merge_ports_lists "$current_ports" "$new_ports")
     all_ports=$(ensure_web_ports "$all_ports")
@@ -182,8 +193,12 @@ add_ports_donor() {
 
 # Функция удаления портов проксирования
 del_ports_donor() {
-    ports_to_del=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')")
-    current_ports=$(read_ports_file "$file_port_proxying")
+    ports_to_del=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')" 1)
+    if [ $# -gt 0 ] && [ -n "$*" ] && [ -z "$ports_to_del" ]; then
+        echo -e "  ${red}Ошибка${reset}: указаны некорректные порты"
+        return 1
+    fi
+    current_ports=$(read_ports_file "$file_port_proxying") || return 1
 
     [ -z "$current_ports" ] && {
         echo -e "  ${yellow}Список портов пуст${reset}"
@@ -225,13 +240,18 @@ add_ports_exclude() {
         return 1
     }
 
-    if [ -n "$(read_ports_file "$file_port_proxying")" ]; then
+    other_ports=$(read_ports_file "$file_port_proxying") || return 1
+    if [ -n "$other_ports" ]; then
         echo -e "  ${yellow}Внимание${reset}: вы добавляете порты исключения, но уже заданы порты проксирования
   Приоритет у портов проксирования, порты исключения будут проигнорированы"
     fi
 
-    new_ports=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')")
-    current_ports=$(read_ports_file "$file_port_exclude")
+    new_ports=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')" 1)
+    [ -z "$new_ports" ] && {
+        echo -e "  ${red}Ошибка${reset}: указаны некорректные порты"
+        return 1
+    }
+    current_ports=$(read_ports_file "$file_port_exclude") || return 1
     current_ports=$(normalize_ports "$current_ports")
     all_ports=$(merge_ports_lists "$current_ports" "$new_ports")
     if ! write_ports_file "$file_port_exclude" "$all_ports"; then
@@ -244,8 +264,12 @@ add_ports_exclude() {
 
 # Функция удаления портов, исключённых из проксирования
 del_ports_exclude() {
-    ports_to_del=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')")
-    current_ports=$(read_ports_file "$file_port_exclude")
+    ports_to_del=$(normalize_ports "$(printf '%s,' "$@" | sed 's/,$//')" 1)
+    if [ $# -gt 0 ] && [ -n "$*" ] && [ -z "$ports_to_del" ]; then
+        echo -e "  ${red}Ошибка${reset}: указаны некорректные порты"
+        return 1
+    fi
+    current_ports=$(read_ports_file "$file_port_exclude") || return 1
 
     [ -z "$current_ports" ] && {
         echo -e "  ${yellow}Список портов пуст${reset}"
@@ -310,16 +334,16 @@ migrate_ports_from_initd() {
         [ -f "$f" ] && { legacy_initd="$f"; break; }
     done
 
-    [ -n "$legacy_initd" ] || return
+    [ -n "$legacy_initd" ] || return 0
 
     # Читаем старые значения
     port_donor_val=$(
-        awk -F= '/^port_donor=/{print $2; exit}' "$legacy_initd" | tr -d '"'
-    )
+        awk -F= '/^port_donor=/{gsub(/"/, "", $2); print $2; exit}' "$legacy_initd"
+    ) || return 1
 
     port_exclude_val=$(
-        awk -F= '/^port_exclude=/{print $2; exit}' "$legacy_initd" | tr -d '"'
-    )
+        awk -F= '/^port_exclude=/{gsub(/"/, "", $2); print $2; exit}' "$legacy_initd"
+    ) || return 1
 
     port_donor_val=$(normalize_ports "$port_donor_val")
     port_exclude_val=$(normalize_ports "$port_exclude_val")
@@ -327,30 +351,24 @@ migrate_ports_from_initd() {
     # Миграция port_donor
     if [ -n "$port_donor_val" ]; then
 
-        current_proxy=$(normalize_ports "$(read_ports_file "$file_port_proxying")")
+        current_proxy=$(read_ports_file "$file_port_proxying") || return 1
 
         combined=$(normalize_ports "$current_proxy,$port_donor_val")
 
         if [ "$combined" != "$current_proxy" ]; then
-            tmpfile="${file_port_proxying}.tmp.$$"
-            echo "# XKeen port proxying list (migrated)" > "$tmpfile"
-            echo "$combined" | tr ',' '\n' >> "$tmpfile"
-            mv "$tmpfile" "$file_port_proxying"
+            write_ports_file "$file_port_proxying" "$combined" || return 1
         fi
     fi
 
     # Миграция port_exclude
     if [ -n "$port_exclude_val" ]; then
 
-        current_exclude=$(normalize_ports "$(read_ports_file "$file_port_exclude")")
+        current_exclude=$(read_ports_file "$file_port_exclude") || return 1
 
         combined=$(normalize_ports "$current_exclude,$port_exclude_val")
 
         if [ "$combined" != "$current_exclude" ]; then
-            tmpfile="${file_port_exclude}.tmp.$$"
-            echo "# XKeen port exclude list (migrated)" > "$tmpfile"
-            echo "$combined" | tr ',' '\n' >> "$tmpfile"
-            mv "$tmpfile" "$file_port_exclude"
+            write_ports_file "$file_port_exclude" "$combined" || return 1
         fi
     fi
 }
