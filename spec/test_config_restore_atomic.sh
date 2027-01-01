@@ -37,6 +37,13 @@ for core in xray mihomo; do
     check "$core keeps the working config" "$(cat "$live_dir/visible.json")" current-visible
     rm -rf "$backups_dir/20260102_configs_$core"
 
+    mkdir "$backups_dir/20260103_configs_$core"
+    printf 'symlink-target\n' > "$backups_dir/target_$core.json"
+    ln -s "$backups_dir/target_$core.json" "$backups_dir/20260103_configs_$core/config.json"
+    "restore_backup_configs_$core" >/dev/null 2>&1; rc=$?
+    check "$core accepts a symlink-only backup" "$rc" 0
+    rm -rf "$backups_dir/20260103_configs_$core" "$backups_dir/target_$core.json"
+
     "restore_backup_configs_$core" >/dev/null 2>&1; rc=$?
     check "$core restore returns success" "$rc" 0
     check "$core restore publishes visible config" "$(cat "$live_dir/visible.json" 2>/dev/null)" restored-visible
