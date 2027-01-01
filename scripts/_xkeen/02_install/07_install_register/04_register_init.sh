@@ -2775,7 +2775,7 @@ EOL
             _eifs=$(_xkeen_cached_json | jq -r '
                 .xkeen.exclude.interfaces | arrays | .[] |
                 strings |
-                select(length>0 and (explode | all(.[]; (.>=48 and .<=57) or (.>=65 and .<=90) or (.>=97 and .<=122) or .==95 or .==45 or .==46)))' 2>/dev/null) || _eifs=""
+                select(length>0 and length<=15 and (startswith("-") | not) and (explode | all(.[]; (.>=48 and .<=57) or (.>=65 and .<=90) or (.>=97 and .<=122) or .==95 or .==45 or .==46)))' 2>/dev/null) || _eifs=""
         ;;
     esac
     inject_var _eifs "$_eifs"
