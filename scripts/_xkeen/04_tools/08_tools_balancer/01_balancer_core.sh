@@ -9,11 +9,18 @@
 # Запись строки в лог замеров с меткой времени. Лог усечён до последних строк
 # отдельно (sb_log_trim), чтобы не расти без предела на tmpfs.
 sb_log_lock_acquire() {
-    local lockdir pid current
+    local lockdir pid current misses=0
     [ -n "$sb_log_file" ] || return 1
     lockdir="${sb_log_file}.lock.d"
     while ! mkdir "$lockdir" 2>/dev/null; do
-        [ -d "$lockdir" ] || return 1
+        # Каталога нет: либо владелец снял замок сразу после нашего mkdir
+        # (повторяем), либо создать его нельзя вовсе (сдаёмся после 5 попыток).
+        if [ ! -d "$lockdir" ]; then
+            misses=$((misses + 1))
+            [ "$misses" -lt 5 ] || return 1
+            continue
+        fi
+        misses=0
         pid=$(cat "$lockdir/pid" 2>/dev/null)
         if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
             sleep 1
