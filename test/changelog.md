@@ -1,5 +1,21 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2027-01-01 11:50:33 MSK)
+
+Сборка из [`bb70ecd`](https://github.com/jameszeroX/XKeen/commit/bb70ecd0b4e9c19c965e3276a003a5dcfe3c647f).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/2d6032e94eb0886ce87873ffb62cb3da7ce9e4f7/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`8050b51...bb70ecd`](https://github.com/jameszeroX/XKeen/compare/8050b51e55350ce4fe60167964d4501e9755d4c7...bb70ecd0b4e9c19c965e3276a003a5dcfe3c647f).
+
+###### Коммиты
+
+- feat(init): add optional xkeen.keep_geoipset boolean in xkeen.json ([`b573c65`](https://github.com/jameszeroX/XKeen/commit/b573c65d1af7c9cd90f8349c9ed614a8d85f1589)) — rangerxxyy
+- fix(geoipset): handle empty or multi-document xkeen.json in keep_geoipset (A10) ([`110ffd5`](https://github.com/jameszeroX/XKeen/commit/110ffd50f2cba810e438341bf32d8210461fde18)) — rangerxxyy
+- perf(init): skip jq when keep_geoipset is absent from cached settings ([`bb70ecd`](https://github.com/jameszeroX/XKeen/commit/bb70ecd0b4e9c19c965e3276a003a5dcfe3c647f)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2026-12-31 21:18:54 MSK)
 
 Сборка из [`a7a8532`](https://github.com/jameszeroX/XKeen/commit/a7a8532f848078de600d986615a235560c6353b6).
