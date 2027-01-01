@@ -142,10 +142,18 @@ register_xkeen_initd() {
         fi
 
         if [ -n "$autostart_val" ]; then
-             sed -i "s|^start_auto=.*|start_auto=$autostart_val|" "$initd_tmp_file" || { rm -f "$initd_tmp_file"; return 1; }
+             sed -i "s|^start_auto=.*|start_auto=$autostart_val|" "$initd_tmp_file" || {
+                 printf '  Ошибка: не удалось обновить start_auto в %s\n' "$initd_tmp_file" >&2
+                 rm -f "$initd_tmp_file"
+                 return 1
+             }
         fi
         if [ -n "$start_delay_val" ]; then
-             sed -i "s|^start_delay=.*|start_delay=$start_delay_val|" "$initd_tmp_file" || { rm -f "$initd_tmp_file"; return 1; }
+             sed -i "s|^start_delay=.*|start_delay=$start_delay_val|" "$initd_tmp_file" || {
+                 printf '  Ошибка: не удалось обновить start_delay в %s\n' "$initd_tmp_file" >&2
+                 rm -f "$initd_tmp_file"
+                 return 1
+             }
         fi
 
         if [ -n "$source_main_file" ] && [ -f "$source_main_file" ]; then
@@ -154,14 +162,31 @@ register_xkeen_initd() {
                 escaped_value=$(printf '%s\n' "$value" | sed 's:[\\&#/]:\\&:g')
                 position=$(grep -n "^${var}=" "$initd_tmp_file" | head -n 1 | cut -d: -f1)
                 if [ -n "$position" ]; then
-                    sed -i "${position}s#.*#${escaped_value}#" "$initd_tmp_file" || { rm -f "$initd_tmp_file"; return 1; }
+                    sed -i "${position}s#.*#${escaped_value}#" "$initd_tmp_file" || {
+                        printf '  Ошибка: не удалось перенести %s в %s\n' "$var" "$initd_tmp_file" >&2
+                        rm -f "$initd_tmp_file"
+                        return 1
+                    }
                 fi
             done
         fi
     fi
 
-    sh -n "$initd_tmp_file" && chmod +x "$initd_tmp_file" || { rm -f "$initd_tmp_file"; return 1; }
-    mv -f "$initd_tmp_file" "$initd_file" || { rm -f "$initd_tmp_file"; exit 1; }
+    if ! sh -n "$initd_tmp_file"; then
+        printf '  Ошибка: синтаксическая проверка %s не пройдена; %s оставлен без изменений\n' "$initd_tmp_file" "$initd_file" >&2
+        rm -f "$initd_tmp_file"
+        return 1
+    fi
+    if ! chmod +x "$initd_tmp_file"; then
+        printf '  Ошибка: не удалось сделать %s исполняемым; %s оставлен без изменений\n' "$initd_tmp_file" "$initd_file" >&2
+        rm -f "$initd_tmp_file"
+        return 1
+    fi
+    mv -f "$initd_tmp_file" "$initd_file" || {
+        printf '  Ошибка: не удалось записать %s\n' "$initd_file" >&2
+        rm -f "$initd_tmp_file"
+        return 1
+    }
 
     # Пропущенный $ ломал очистку легаси S99xkeenstart при апгрейде с 1.x
     rm -f "$old_initd_file" "$old_start_file" "$pre_initd_file"
