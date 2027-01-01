@@ -1,5 +1,21 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2027-01-01 11:54:17 MSK)
+
+Сборка из [`d174dea`](https://github.com/jameszeroX/XKeen/commit/d174deaab906343b3ee46a356ebdcb273aa23807).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/81651362096b8e4cf86b692f2bf0feefc616373e/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`2d6032e...d174dea`](https://github.com/jameszeroX/XKeen/compare/2d6032e94eb0886ce87873ffb62cb3da7ce9e4f7...d174deaab906343b3ee46a356ebdcb273aa23807).
+
+###### Коммиты
+
+- feat(backups): add optional xkeen.backups.max_count auto-rotation in xkeen.json ([`4aec497`](https://github.com/jameszeroX/XKeen/commit/4aec497141e01a2696b343792e9bf81453fbaad8)) — rangerxxyy
+- fix(backups): tighten backup name filter, handle stat errors and mtime ties (A08) ([`a6a6b8d`](https://github.com/jameszeroX/XKeen/commit/a6a6b8d65c6dceb3d337526e1be9fec64939a912)) — rangerxxyy
+- fix(backups): reject incomplete backup before rotation ([`d174dea`](https://github.com/jameszeroX/XKeen/commit/d174deaab906343b3ee46a356ebdcb273aa23807)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2027-01-01 11:50:33 MSK)
 
 Сборка из [`bb70ecd`](https://github.com/jameszeroX/XKeen/commit/bb70ecd0b4e9c19c965e3276a003a5dcfe3c647f).
