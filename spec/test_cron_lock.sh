@@ -22,5 +22,12 @@ mkdir "$xkeen_cron_lock_dir"; echo "$dead" > "$xkeen_cron_lock_dir/pid"
 mkdir "$xkeen_cron_lock_dir"
 (_xkeen_cron_lock); check 'lock without pid is replaced' "$?" 0
 
+eval "$(sed -n '/^update_cron_geofile_task() {$/,/^}$/p' "$root/scripts/_xkeen/02_install/07_install_register/03_register_cron.sh")"
+cron_dir="$work/cron"; cron_file=root; install_dir=/opt/sbin
+mkdir "$cron_dir"
+printf '%s\n' '# 0 1 * * * /opt/sbin/xkeen -ux' '0 2 * * * /opt/sbin/xkeen -ux' > "$cron_dir/$cron_file"
+update_cron_geofile_task
+check 'commented line is preserved' "$(cat "$cron_dir/$cron_file")" '# 0 1 * * * /opt/sbin/xkeen -ux'
+
 printf '\n=== passed: %s, failed: %s ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
