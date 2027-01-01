@@ -75,6 +75,8 @@ help_xkeen() {
     echo -e "	-fd		${italic}Включить | Отключить контроль файловых дескрипторов ядра проксирования${reset}"
     echo -e "	-cfd		${italic}Проверить количество файловых дескрипторов, открытых ядром проксирования${reset}"
     echo -e "	-diag		${italic}Выполнить диагностику XKeen${reset}"
+    echo -e "	-exclude-stat	${italic}Счётчики правил и наборов исключений${reset}"
+    echo -e "	-exclude-check	${italic}Проверить IP по IPSet-исключениям (dst [src])${reset}"
     echo -e "	-channel	${italic}Переключить канал получения обновлений XKeen (Stable/Dev версия)${reset}"
     echo -e "	-xtest		${italic}Проверить конфигурацию Xray на ошибки${reset}"
     echo -e "	-mtest		${italic}Проверить конфигурацию Mihomo на ошибки${reset}"
