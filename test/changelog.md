@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2027-01-01 13:34:30 MSK)
+
+Сборка из [`1768c08`](https://github.com/jameszeroX/XKeen/commit/1768c082842c5db703c92aa12fc7c1d449afb460).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/6ffd0cd360e0a9df0c86fa3defd66eb7f60a953a/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`e04f397...1768c08`](https://github.com/jameszeroX/XKeen/compare/e04f3970b69870a8e08cd62e830c942173614b45...1768c082842c5db703c92aa12fc7c1d449afb460).
+
+###### Коммиты
+
+- fix(balancer): retry log lock released between mkdir and directory check ([`1768c08`](https://github.com/jameszeroX/XKeen/commit/1768c082842c5db703c92aa12fc7c1d449afb460)) — Dmitry Avdonkin
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2027-01-01 12:35:18 MSK)
 
 Сборка из [`b6e9efd`](https://github.com/jameszeroX/XKeen/commit/b6e9efdde57d76bd2de1c179315603f6f87a7135).
