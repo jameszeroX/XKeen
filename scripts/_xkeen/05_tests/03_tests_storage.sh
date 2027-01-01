@@ -1,8 +1,7 @@
 # Определение места установки Entware
 location_entware_storage() {
     preinstall_warn="false"
-    mount_point=$(mount | grep 'on /opt ')
-    device=$(echo "$mount_point" | awk '{print $1}')
+    device=$(mount | awk '$3 == "/opt" {print $1; exit}')
 
     case "$device" in
         /dev/sd*)   entware_storage="на внешний USB-накопитель" ;;

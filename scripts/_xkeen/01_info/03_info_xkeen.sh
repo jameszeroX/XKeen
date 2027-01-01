@@ -65,9 +65,9 @@ version_xkeen() {
     info_xray
     info_mihomo
 
-    if [ -f "$install_dir/xray" ] && grep -q 'name_client="xray"' "$initd_file"; then
+    if [ -f "$install_dir/xray" ] && [ -f "$initd_file" ] && grep -q 'name_client="xray"' "$initd_file" 2>/dev/null; then
         echo -e "  Ядро проксирования Xray версии ${yellow}$xray_current_version${reset}"
-    elif [ -f "$install_dir/mihomo" ] && grep -q 'name_client="mihomo"' "$initd_file"; then
+    elif [ -f "$install_dir/mihomo" ] && [ -f "$initd_file" ] && grep -q 'name_client="mihomo"' "$initd_file" 2>/dev/null; then
         echo -e "  Ядро проксирования Mihomo версии ${yellow}$mihomo_current_version${reset}"
         echo -e "  Парсер конфигурационных файлов Yq версии ${yellow}$yq_current_version${reset}"
     else
