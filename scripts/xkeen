@@ -2039,7 +2039,7 @@ while [ $# -gt 0 ]; do
                         }'
                         ;;
                     *)
-                        printf '%s\\n' "$_ev_ip" | awk -F. '{
+                        printf '%s\n' "$_ev_ip" | awk -F. '{
                             if (NF != 4) exit 1
                             for (i = 1; i <= 4; i++) {
                                 if ($i !~ /^[0-9]+$/ || length($i) > 3 || $i + 0 > 255) exit 1
