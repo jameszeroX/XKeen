@@ -163,7 +163,7 @@ load_geoipset() {
 
         # Заполняем tmp; основной набор подменяется только после успешного restore
         _gi_rc=0
-        ipset create "$set" hash:net family "$family" -exist || _gi_rc=1
+        ipset list -n "$set" >/dev/null 2>&1 || ipset create "$set" hash:net family "$family" -exist || _gi_rc=1
         ipset create "$tmp" hash:net family "$family" -exist || _gi_rc=1
         ipset flush "$tmp" || _gi_rc=1
 
