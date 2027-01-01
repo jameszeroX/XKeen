@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2027-01-01 16:30:38 MSK)
+
+Сборка из [`9ee13ca`](https://github.com/jameszeroX/XKeen/commit/9ee13caa984bdaf747fb06568aaa3b1fcf5c70e1).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/68f7702a926f4c95a951e67a5a1ab20b21255fb8/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`50aedd9...9ee13ca`](https://github.com/jameszeroX/XKeen/compare/50aedd975ce4cc5db75bb77621442b5290b27708...9ee13caa984bdaf747fb06568aaa3b1fcf5c70e1).
+
+###### Коммиты
+
+- fix(init): serialize coldstart guard reclaim and release through _lock_reap ([`9ee13ca`](https://github.com/jameszeroX/XKeen/commit/9ee13caa984bdaf747fb06568aaa3b1fcf5c70e1)) — Dmitry Avdonkin
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2027-01-01 15:41:59 MSK)
 
 Сборка из [`bddef9f`](https://github.com/jameszeroX/XKeen/commit/bddef9fb762debd3faab22a88c8f2482e7c8ceee).
