@@ -2721,6 +2721,16 @@ EOL
     inject_var port_donor "$port_donor"
     inject_var port_exclude "$port_exclude"
     inject_var policy_mark "$policy_mark"
+    _ex_uids=""
+    case "$_xkeen_json_cache" in
+        *uids*|*"\u"*)
+            _ex_uids=$(_xkeen_cached_json | jq -r '
+                .xkeen.exclude.uids | arrays | .[] |
+                select(type=="number" or type=="string") | tostring |
+                select(length>0 and (explode | all(.[]; (.>=48 and .<=57) or (.>=65 and .<=90) or (.>=97 and .<=122) or .==95 or .==45 or .==46)))' 2>/dev/null) || _ex_uids=""
+        ;;
+    esac
+    inject_var _ex_uids "$_ex_uids"
     inject_var policy_mark_full "$policy_mark_full"
     inject_var comment_tag "$comment_tag"
     inject_var comment "$comment"
@@ -3828,6 +3838,12 @@ USER_POLICIES_EOF
 
         ipt -A "$out_chain" -o lo $comment -j RETURN >/dev/null 2>&1
         ipt -A "$out_chain" -m mark --mark 255 $comment -j RETURN >/dev/null 2>&1
+
+        if [ -n "$_ex_uids" ] && "$family" -w -t "$table" -m owner --help >/dev/null 2>&1; then
+            for _ex_uid in $_ex_uids; do
+                ipt -A "$out_chain" -m owner --uid-owner "$_ex_uid" $comment -j RETURN >/dev/null 2>&1
+            done
+        fi
         policy_bypass_marks="$policy_mark $policy_mark_full"
 
         if [ -n "$bypass_policies" ]; then
