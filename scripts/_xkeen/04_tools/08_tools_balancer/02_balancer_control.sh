@@ -101,12 +101,15 @@ sb_check_xray_version() {
 # объектов с name). При любом сбое конфиг восстанавливается из бэкапа, так что
 # ошибка текстовой хирургии не оставит битый файл.
 sb_write_setting() {
-    local key raw val new tmp bak struct_ok rc
-    key="$1"; raw="$2"
+    local key raw val is_str new tmp bak struct_ok rc
+    key="$1"; raw="$2"; is_str=0
     case "$raw" in
         true|false)   val="$raw" ;;
-        ''|*[!0-9]*)  val="\"$raw\"" ;;   # строка -> в кавычки
-        *)            val="$raw" ;;       # число как есть
+        ''|*[!0-9]*)  is_str=1 ;;
+        *)
+            val=${raw#"${raw%%[!0]*}"}
+            val=${val:-0}
+            ;;
     esac
 
     command -v jq >/dev/null 2>&1 || { echo "  jq не найден — настройку не записать"; return 1; }
@@ -116,8 +119,13 @@ sb_write_setting() {
 
     # jq без -c: блок пишется в файл человекочитаемым, по ключу на строку —
     # выравнивание по месту вставки делает сама jc_set_path.
-    new=$(strip_json_comments "$xkeen_config" \
-        | jq --arg k "$key" --argjson v "$val" '(.xkeen.xray.speed_balancer // {}) | .[$k] = $v' 2>/dev/null)
+    if [ "$is_str" -eq 1 ]; then
+        new=$(strip_json_comments "$xkeen_config" \
+            | jq --arg k "$key" --arg v "$raw" '(.xkeen.xray.speed_balancer // {}) | .[$k] = $v' 2>/dev/null)
+    else
+        new=$(strip_json_comments "$xkeen_config" \
+            | jq --arg k "$key" --argjson v "$val" '(.xkeen.xray.speed_balancer // {}) | .[$k] = $v' 2>/dev/null)
+    fi
     [ -n "$new" ] || { echo "  Не удалось разобрать xkeen.json — настройку не записать"; return 1; }
 
     bak="$xkeen_config.bak"
@@ -157,7 +165,11 @@ sb_write_setting() {
     # них упал бы, ложно забраковав корректный результат.
     if { [ "$rc" = 0 ] || [ "$rc" = 1 ]; } && strip_json_comments "$tmp" | jq -e . >/dev/null 2>&1 \
        && strip_json_comments "$tmp" | jq -e "$struct_ok" >/dev/null 2>&1 \
-       && strip_json_comments "$tmp" | jq -e --arg k "$key" --argjson v "$val" '.xkeen.xray.speed_balancer[$k] == $v' >/dev/null 2>&1 \
+       && { if [ "$is_str" -eq 1 ]; then
+                strip_json_comments "$tmp" | jq -e --arg k "$key" --arg v "$raw" '.xkeen.xray.speed_balancer[$k] == $v' >/dev/null 2>&1
+            else
+                strip_json_comments "$tmp" | jq -e --arg k "$key" --argjson v "$val" '.xkeen.xray.speed_balancer[$k] == $v' >/dev/null 2>&1
+            fi; } \
        && chmod 600 "$tmp" && mv "$tmp" "$xkeen_config"; then
         return 0
     fi
@@ -397,7 +409,7 @@ sb_remove_cron() {
 }
 
 sb_cron_installed() {
-    awk -v exe="$install_dir/xkeen" '$1 !~ /^#/ && NF >= 7 && $6 == exe && $7 == "-sbtx" { found=1; exit } END { exit !found }' "$cron_dir/$cron_file" 2>/dev/null
+    awk -v legacy="${1:-0}" -v exe="$install_dir/xkeen" '$1 !~ /^#/ && NF >= 7 && $6 == exe && ($7 == "-sbtx" || (legacy && $7 == "-sbt")) { found=1; exit } END { exit !found }' "$cron_dir/$cron_file" 2>/dev/null
 }
 
 # Предложение прогнать замер вне расписания. Без TTY (cron, ssh без -t, пайп)
@@ -463,7 +475,7 @@ sb_disable() {
 
 sb_disable_locked() {
     speed_balancer_settings
-    if [ "$sb_enabled" != "true" ] && ! sb_cron_installed &&
+    if [ "$sb_enabled" != "true" ] && ! sb_cron_installed 1 &&
        [ ! -e "$sb_pin_file" ] && [ ! -L "$sb_pin_file" ]; then
         echo
         echo -e "  Балансировка по скорости уже ${yellow}выключена${reset}."
@@ -565,14 +577,14 @@ EOF_LIST
 # сообщения печатает вызывающий. Возврат 1, если bo не принял ноду.
 sb_apply_node() {
     local previous
-    previous=$(sb_current_target)
+    previous=$(sb_current_target restore) || return 1
     if ! xray api bo -s "$sb_api_addr" -b "$sb_balancer" "$1" >/dev/null 2>&1; then
         sb_log "ручное переключение на $1 не удалось"
         return 1
     fi
     if ! sb_pin_set "$1"; then
         if [ -n "$previous" ] && xray api bo -s "$sb_api_addr" -b "$sb_balancer" "$previous" >/dev/null 2>&1; then
-            sb_log "не удалось сохранить pin для $1; восстановлена нода $previous"
+            sb_log "не удалось сохранить pin для $1; восстановлен прежний выбор"
             return 1
         fi
         sb_log "API переключён на $1, но pin не сохранён и прежнюю ноду восстановить не удалось"

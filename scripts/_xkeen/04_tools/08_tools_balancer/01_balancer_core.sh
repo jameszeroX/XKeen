@@ -204,13 +204,21 @@ sb_pin_clear() {
 sb_lock_acquire() {
     local d pid
     d="$sb_pin_file.lock"
-    if mkdir "$d" 2>/dev/null; then echo $$ > "$d/pid"; return 0; fi
+    mkdir -p "$(dirname "$d")" 2>/dev/null || return 2
+    if mkdir "$d" 2>/dev/null; then
+        echo $$ > "$d/pid" 2>/dev/null && return 0
+        rm -rf "$d" 2>/dev/null
+        return 2
+    fi
     pid=$(cat "$d/pid" 2>/dev/null)
     [ -n "$pid" ] || { sleep 1; pid=$(cat "$d/pid" 2>/dev/null); }
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then return 1; fi
     rm -rf "$d"
     mkdir "$d" 2>/dev/null || return 1
-    echo $$ > "$d/pid"
+    if ! echo $$ > "$d/pid" 2>/dev/null; then
+        rm -rf "$d" 2>/dev/null
+        return 2
+    fi
     return 0
 }
 
@@ -219,8 +227,24 @@ sb_lock_release() {
 }
 
 sb_lock_acquire_wait() {
-    while ! sb_lock_acquire; do sleep 1; done
-    return 0
+    local _rc _tries=0
+    while :; do
+        sb_lock_acquire
+        _rc=$?
+        [ "$_rc" -eq 0 ] && return 0
+        if [ "$_rc" -eq 2 ]; then
+            echo "  Не удалось создать замок балансировки" >&2
+            return 1
+        fi
+        # Замер всех нод идёт долго: ждём его, но не бесконечно.
+        [ "$_tries" -eq 0 ] && echo "  Идёт замер, ожидание завершения..." >&2
+        _tries=$((_tries + 1))
+        if [ "$_tries" -ge 600 ]; then
+            echo "  Замок балансировки не освободился, команда не выполнена" >&2
+            return 1
+        fi
+        sleep 1
+    done
 }
 
 # Текущая ЭФФЕКТИВНАЯ нода балансировщика. bi печатает две секции:
@@ -233,7 +257,7 @@ sb_lock_acquire_wait() {
 sb_current_target() {
     # Тег — всё после первого поля (индекса) до конца строки, а не $2: тег
     # с пробелом занимает несколько полей.
-    xray api bi -s "$sb_api_addr" "$sb_balancer" 2>/dev/null | awk '
+    xray api bi -s "$sb_api_addr" "$sb_balancer" 2>/dev/null | awk -v mode="${1:-current}" '
         function tag(   t) {
             t = $0
             sub(/^[ \t]*[^ \t]+[ \t]+/, "", t)
@@ -244,7 +268,12 @@ sb_current_target() {
         /Selects:/            { sec = "sel"; next }
         sec == "ov"  && NF >= 2 && ov  == "" { ov  = tag() }
         sec == "sel" && NF >= 2 && sel == "" { sel = tag() }
-        END { if (ov != "") print ov; else print sel }'
+        END {
+            if (ov != "") print ov
+            else if (mode != "restore") print sel
+            else if (sec == "sel") print "-r"
+            else exit 1
+        }'
 }
 
 # Один цикл: замерить все ноды, выбрать самую быструю, переключиться с учётом
@@ -338,8 +367,13 @@ EOF_NODES
 
     # Гистерезис: сменить, только если кандидат быстрее текущей более чем на
     # sb_hysteresis процентов. Если текущую замерить не удалось (0), любой
-    # ненулевой кандидат проходит порог.
-    threshold=$(( current_speed * (100 + sb_hysteresis) / 100 ))
+    # ненулевой кандидат проходит порог. Ведущие нули срезаем, чтобы ash не
+    # принял "08"/"09" за восьмеричное число.
+    local hyst
+    hyst=${sb_hysteresis:-25}
+    hyst=${hyst#"${hyst%%[!0]*}"}
+    hyst=${hyst:-0}
+    threshold=$(( current_speed * (100 + hyst) / 100 ))
     if [ "$best_speed" -gt "$threshold" ]; then
         if xray api bo -s "$sb_api_addr" -b "$sb_balancer" "$best" >/dev/null 2>&1; then
             sb_log "переключение: $current ($current_speed) -> $best ($best_speed КБ/с)"
