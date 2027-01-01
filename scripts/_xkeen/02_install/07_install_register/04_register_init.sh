@@ -2769,6 +2769,16 @@ EOL
     inject_var ru_exclude_ipv4 "$ru_exclude_ipv4"
     inject_var ru_exclude_ipv6 "$ru_exclude_ipv6"
     inject_var log_dir "$log_dir"
+    _eifs=""
+    case "$_xkeen_json_cache" in
+        *interfaces*|*"\u"*)
+            _eifs=$(_xkeen_cached_json | jq -r '
+                .xkeen.exclude.interfaces | arrays | .[] |
+                strings |
+                select(length>0 and (explode | all(.[]; (.>=48 and .<=57) or (.>=65 and .<=90) or (.>=97 and .<=122) or .==95 or .==45 or .==46)))' 2>/dev/null) || _eifs=""
+        ;;
+    esac
+    inject_var _eifs "$_eifs"
     inject_var xkeen_config "$xkeen_config"
     # GOMEMLIMIT для respawn mihomo внутри хука (вычислен при генерации)
     apply_gomemlimit
@@ -3409,6 +3419,9 @@ $_xkeen_v4_mangle_rules
                 ;;
         esac
 
+        for _eif in $_eifs; do
+            ipt -I "$chain" 1 -i "$_eif" $comment -j RETURN >/dev/null 2>&1
+        done
         ipt -I "$chain" 1 -m set --match-set "$geo_set" dst -m set ! --match-set "$override_set" dst $comment -j RETURN >/dev/null 2>&1
     }
 
@@ -3827,6 +3840,9 @@ USER_POLICIES_EOF
         ipt -A "$out_chain" -p udp --dport 33434:33534 $comment -j RETURN >/dev/null 2>&1
 
         ipt -A "$out_chain" -o lo $comment -j RETURN >/dev/null 2>&1
+        for _eif in $_eifs; do
+            ipt -A "$out_chain" -o "$_eif" $comment -j RETURN >/dev/null 2>&1
+        done
         ipt -A "$out_chain" -m mark --mark 255 $comment -j RETURN >/dev/null 2>&1
         policy_bypass_marks="$policy_mark $policy_mark_full"
 
