@@ -2029,6 +2029,37 @@ while [ $# -gt 0 ]; do
             fi
         ;;
 
+        -exclude-watch)    # Живой мини-трейс активных потоков устройства из nf_conntrack
+            _ew_ip="$2"
+            _ew_dur=20
+            [ -n "$_ew_ip" ] || { echo -e "  ${red}Ошибка${reset}: укажите IP (xkeen -exclude-watch <ip> [seconds])"; xkeen_rc=1; break; }
+            shift
+            case "${2:-}" in ''|-*) ;; 0*|*[!0-9]*) xkeen_rc=1; break ;; *) _ew_dur="$2"; shift ;; esac
+            if [ ! -r /proc/net/nf_conntrack ]; then
+                echo -e "  ${red}Ошибка${reset}: /proc/net/nf_conntrack недоступен"
+                xkeen_rc=1; break
+            fi
+            _ew_end=$(( $(date +%s) + _ew_dur ))
+            echo "  Трейс $_ew_ip (${_ew_dur}с, шаг 2с, Ctrl+C для выхода)..."
+            while [ "$(date +%s)" -lt "$_ew_end" ]; do
+                printf -- "--- %s ---\n" "$(date +%H:%M:%S)"
+                awk -v ip="$_ew_ip" '
+                    $0 ~ ("src=" ip " ") && $0 !~ /dport=53 / {
+                        proto=$3; dst=""; dp=""; pk=""; by=""; mk=""; fn=($0 ~ /\[FASTNAT\]/ ? "FASTNAT" : "PROXY/NAT")
+                        for (i=1; i<=NF; i++) {
+                            if (dst=="" && $i ~ /^dst=/) dst=substr($i,5)
+                            else if (dp=="" && $i ~ /^dport=/) dp=substr($i,7)
+                            else if (pk=="" && $i ~ /^packets=/) pk=substr($i,9)
+                            else if (by=="" && $i ~ /^bytes=/) by=substr($i,7)
+                            else if (mk=="" && $i ~ /^mark=/) mk=substr($i,6)
+                        }
+                        if (dst != "") printf "%d\t  %-4s %-15s:%-5s  pkts=%-6s bytes=%-9s mark=%-9s %s\n", pk, proto, dst, dp, pk, by, mk, fn
+                    }
+                ' /proc/net/nf_conntrack | sort -t "$(printf '\t')" -k1,1nr | head -n 15 | cut -f2-
+                sleep 2
+            done
+        ;;
+
         -sbtx)   # Тик балансировки по cron только при достижении интервала
             speed_balancer_settings
             if [ "$sb_enabled" = "true" ]; then
