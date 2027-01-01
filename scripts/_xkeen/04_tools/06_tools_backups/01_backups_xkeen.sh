@@ -82,7 +82,8 @@ restore_backup_xkeen() {
         }
         if ! cp -r "$latest_backup_dir/_xkeen" "$_rx_stage/.xkeen" ||
            ! cp -p "$latest_backup_dir/xkeen" "$_rx_stage/xkeen" ||
-           [ ! -d "$_rx_stage/.xkeen" ] || [ ! -f "$_rx_stage/xkeen" ]; then
+           [ ! -d "$_rx_stage/.xkeen" ] || [ ! -s "$_rx_stage/.xkeen/import.sh" ] ||
+           [ ! -s "$_rx_stage/xkeen" ]; then
             rm -rf "${_rx_stage:?}"
             echo -e "  ${red}Ошибка:${reset} Не удалось подготовить полную копию XKeen"
             return 1
