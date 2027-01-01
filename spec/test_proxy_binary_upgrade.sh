@@ -74,5 +74,19 @@ for client in xray mihomo; do
     done
 done
 
+(
+    install_dir="$work/live"
+    mkdir -p "$install_dir"
+    ktmp_dir="$work/k" xtmp_dir="$work/x" mtmp_dir="$work/m"
+    tmp_ram="$work/t" cron_dir="$work/c" register_dir="$work/r"
+    green=''
+    pidof() { return 0; }
+    eval "$(awk '/^delete_tmp\(\) \{/,/^}/' "$root/scripts/_xkeen/03_delete/06_delete_tmp.sh")"
+    touch "$install_dir/xray_bak" "$install_dir/mihomo_bak"
+    delete_tmp >/dev/null
+    [ -f "$install_dir/xray_bak" ] && [ -f "$install_dir/mihomo_bak" ]
+)
+check 'cleanup preserves both rollback files during installation' "$?" 0
+
 printf '\n=== passed: %s, failed: %s ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
