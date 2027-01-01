@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2027-01-01 11:58:18 MSK)
+
+Сборка из [`417ccc3`](https://github.com/jameszeroX/XKeen/commit/417ccc3f98caa8f01cc2508d10fef2487c0035eb).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/dc9ee58ce2090505c000cd8537908b241e534fbe/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`8165136...417ccc3`](https://github.com/jameszeroX/XKeen/compare/81651362096b8e4cf86b692f2bf0feefc616373e...417ccc3f98caa8f01cc2508d10fef2487c0035eb).
+
+###### Коммиты
+
+- Keep new backups during rotation ([`417ccc3`](https://github.com/jameszeroX/XKeen/commit/417ccc3f98caa8f01cc2508d10fef2487c0035eb)) — jameszeroX
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2027-01-01 11:54:17 MSK)
 
 Сборка из [`d174dea`](https://github.com/jameszeroX/XKeen/commit/d174deaab906343b3ee46a356ebdcb273aa23807).
