@@ -21,7 +21,7 @@ backup_xkeen() {
             return 1
         fi
         echo -e "  Резервная копия XKeen создана: ${yellow}${backup_filename}${reset}"
-        backups_rotate "_xkeen_v*"
+        backups_rotate "_xkeen_v*" "$backup_filename"
     else
         rm -rf "${backup_tmp_dir:?}"
         echo -e "  ${red}Ошибка${reset} при создании резервной копии XKeen"

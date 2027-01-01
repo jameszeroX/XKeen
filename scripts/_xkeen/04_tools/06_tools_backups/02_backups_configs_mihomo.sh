@@ -7,11 +7,11 @@ backup_configs_mihomo() {
     backup_tmp_dir=$(mktemp -d "$backups_dir/.backup-XXXXXX") || return 1
 
     if cp -r "$mihomo_conf_dir"/. "$backup_tmp_dir/" &&
-       find "$backup_tmp_dir" -type f -size +0c 2>/dev/null | grep -q . &&
+       find "$backup_tmp_dir" \( -type l -o -type f -size +0c \) 2>/dev/null | grep -q . &&
        [ ! -e "$backup_configs_dir" ] &&
        mv "$backup_tmp_dir" "$backup_configs_dir"; then
         echo -e "  Резервная копия конфигурации Mihomo создана: ${yellow}$backup_filename${reset}"
-        backups_rotate "_configs_mihomo"
+        backups_rotate "_configs_mihomo" "$backup_filename"
     else
         rm -rf "${backup_tmp_dir:?}"
         echo -e "  ${red}Ошибка${reset} при создании резервной копии конфигураций Mihomo"
