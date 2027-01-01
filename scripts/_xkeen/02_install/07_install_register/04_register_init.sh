@@ -4643,8 +4643,12 @@ monitor_fd() {
                         log_router "warn" "Ядро $core_title открыло $current из $limit файловых дескрипторов, инициирован перезапуск"
                         rm -f "$file_pid_fd"
                         fd_out=true
-                        proxy_stop && proxy_start "on"
-                        exit 0
+                        if proxy_stop; then
+                            proxy_start "on"
+                            exit $?
+                        fi
+                        log_router "err" "Перезапуск XKeen из монитора файловых дескрипторов не выполнен"
+                        exit 1
                     fi
                     ;;
             esac
@@ -5805,8 +5809,9 @@ proxy_stop() {
             return 1
         fi
     fi
+    _pstop_hook_bak=""
     if [ "$_pstop_mutex_rc" -eq 0 ]; then
-        trap '_release_proxy_mutex; trap - INT TERM HUP EXIT' INT TERM HUP EXIT
+        trap '[ -z "${_pstop_hook_bak:-}" ] || rm -f "$_pstop_hook_bak" 2>/dev/null; _release_proxy_mutex; trap - INT TERM HUP EXIT' INT TERM HUP EXIT
     fi
     _ps_keep_geo=$(_keep_geoipset_flag)
     if ! proxy_status; then
@@ -5824,10 +5829,21 @@ proxy_stop() {
     else
         [ -n "${mode_proxy:-}" ] || mode_proxy=$(awk -F= '/^mode_proxy=/{print $2; exit}' "$file_netfilter_hook" 2>/dev/null | tr -d "\"'")
         [ -f "$xkeen_rundir/coldstart.lock" ] || log_router "notice" "Инициирована остановка XKeen"
+        # clean_firewall обнуляет proxy.sh; сохраняем хук, чтобы вернуть
+        # перехват, если ядро так и не удалось остановить.
+        if [ -s "${file_netfilter_hook:-}" ]; then
+            _pstop_hook_bak="$xkeen_rundir/proxy.sh.pstop.$$"
+            if ! cp "$file_netfilter_hook" "$_pstop_hook_bak" 2>/dev/null ||
+               ! chmod 600 "$_pstop_hook_bak" 2>/dev/null; then
+                rm -f "$_pstop_hook_bak" 2>/dev/null
+                _pstop_hook_bak=""
+            fi
+        fi
         attempt=1
         _stop_cleanup_done=0
         while [ "$attempt" -le "$start_attempts" ]; do
             if ! _cf_keep_geo="$_ps_keep_geo" clean_firewall; then
+                rm -f "$_pstop_hook_bak" 2>/dev/null
                 log_warning_terminal "Не удалось очистить правила firewall; работающий прокси оставлен без изменений"
                 if [ "$_pstop_mutex_rc" -eq 0 ]; then
                     _release_proxy_mutex
@@ -5853,6 +5869,7 @@ proxy_stop() {
                 usleep 200000
             fi
             if ! proxy_status; then
+                rm -f "$_pstop_hook_bak" 2>/dev/null
                 echo -e "  ${yellow}XKeen${reset} ${red}остановлен${reset}"
                 [ -f "$xkeen_rundir/coldstart.lock" ] || log_router "notice" "XKeen успешно остановлен"
                 _release_coldstart_guard
@@ -5866,14 +5883,21 @@ proxy_stop() {
             attempt=$((attempt + 1))
         done
         echo -e "  ${red}Не удалось остановить${reset} ${yellow}XKeen${reset}"
-        log_error_terminal "Не удалось остановить ${yellow}XKeen${reset}"
+        # Не log_error_terminal: он завершает процесс и не даёт вернуть 1
+        # вызывающему коду (S05xkeen stop/restart, monitor_fd).
+        log_router "err" "Не удалось остановить XKeen"
         if proxy_status; then
-            if [ "$mode_proxy" != "Other" ] && _apply_startup_hook; then
+            if [ -n "$_pstop_hook_bak" ] && [ -s "$_pstop_hook_bak" ] &&
+               cp "$_pstop_hook_bak" "$file_netfilter_hook" 2>/dev/null &&
+               chmod 700 "$file_netfilter_hook" 2>/dev/null &&
+               _apply_startup_hook; then
+                write_schedule_hook >/dev/null 2>&1 || :
                 log_warning_terminal "Ядро всё ещё работает; правила перехвата восстановлены"
             else
                 log_warning_terminal "Ядро всё ещё работает, но правила перехвата сняты"
             fi
         fi
+        rm -f "$_pstop_hook_bak" 2>/dev/null
         if [ "$_pstop_mutex_rc" -eq 0 ]; then
             _release_proxy_mutex
             trap - INT TERM HUP EXIT
