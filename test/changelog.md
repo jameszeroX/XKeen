@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2027-01-02 13:28:59 MSK)
+
+Сборка из [`540a972`](https://github.com/jameszeroX/XKeen/commit/540a97260b759456c214a68ad64893cbde7c72a3).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/18762109e8c449e5e37b09050fe8408d329665f8/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`e3993b7...540a972`](https://github.com/jameszeroX/XKeen/compare/e3993b7c996242daaa0a99616cefebbefb17523e...540a97260b759456c214a68ad64893cbde7c72a3).
+
+###### Коммиты
+
+- fix(netfilter): deduplicate routes by (prefix, metric) in configure_route ([`540a972`](https://github.com/jameszeroX/XKeen/commit/540a97260b759456c214a68ad64893cbde7c72a3)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2027-01-02 13:05:36 MSK)
 
 Сборка из [`c86f408`](https://github.com/jameszeroX/XKeen/commit/c86f408a30e6be1b80cc974a2bf6368f41dd19be).
