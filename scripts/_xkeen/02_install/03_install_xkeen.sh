@@ -105,10 +105,10 @@ new_features() {
             # Автоустановка: предыдущий этап (GeoIPSET) заканчивает вывод пустой строкой
             auto_window_gap "true"
             choice_update_cron
-            update_cron_geofile_task
+            update_cron_geofile_task || return 1
             smart_clear
             choice_cron_time
-            install_cron
+            install_cron || return 1
         fi
     fi
 }

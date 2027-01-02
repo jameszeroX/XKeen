@@ -507,17 +507,16 @@ while [ $# -gt 0 ]; do
                 auto_window_gap "true"
                 # Настраиваем автоматические обновления
                 choice_update_cron
-                update_cron_geofile_task
+                update_cron_geofile_task || exit 1
                 [ "$choice_geofile_cron_select" = "true" ] && smart_clear
                 choice_cron_time
-                install_cron
+                install_cron || exit 1
                 sleep 2
             fi
 
             # Создаем init для cron
             "$initd_dir/S05crond" stop >/dev/null 2>&1
-            [ -e "$initd_dir/S05crond" ] && rm -f "$initd_dir/S05crond"
-            register_cron_initd
+            register_cron_initd || exit 1
             "$initd_dir/S05crond" start >/dev/null 2>&1
 
             smart_clear
@@ -579,18 +578,22 @@ while [ $# -gt 0 ]; do
 
             if [ "$xray_installed" != "installed" ] && [ "$mihomo_installed" = "installed" ]; then
                 if [ -f "$install_dir/mihomo" ] && [ -f "$install_dir/yq" ] && grep -q 'name_client="xray"' "$initd_file"; then
-                    sed -i 's/name_client="xray"/name_client="mihomo"/' "$initd_file"
+                    sed -i 's/^name_client="xray"/name_client="mihomo"/' "$initd_file"
                 fi
             elif  [ "$xray_installed" = "installed" ] && [ "$mihomo_installed" != "installed" ]; then
                 if [ -f "$install_dir/xray" ] && grep -q 'name_client="mihomo"' "$initd_file"; then
-                    sed -i 's/name_client="mihomo"/name_client="xray"/' "$initd_file"
+                    sed -i 's/^name_client="mihomo"/name_client="xray"/' "$initd_file"
                 fi
             fi
 
             add_chmod_init
 
+            _install_restart_failed=false
             if is_proxy_running; then
-                "$initd_file" restart on >/dev/null 2>&1
+                "$initd_file" restart on >/dev/null 2>&1 || {
+                    xkeen_rc=1
+                    _install_restart_failed=true
+                }
             fi
 
             # Удаляем временные файлы
@@ -602,6 +605,9 @@ while [ $# -gt 0 ]; do
             if [ -n "$auto_failed" ]; then
                 echo -e "  ${red}Внимание${reset}: не удалось установить:${yellow}$auto_failed${reset}"
                 xkeen_rc=1
+            fi
+            if [ "$_install_restart_failed" = "true" ]; then
+                echo -e "  ${red}Внимание${reset}: не удалось перезапустить XKeen после установки"
             fi
             autoinstall_mode=""
             echo -e "  ${green}Установка XKeen завершена!${reset}"
@@ -763,8 +769,12 @@ while [ $# -gt 0 ]; do
             choice_autostart_xkeen
             add_chmod_init
 
+            _io_restart_failed=false
             if is_proxy_running; then
-                "$initd_file" restart on >/dev/null 2>&1
+                "$initd_file" restart on >/dev/null 2>&1 || {
+                    xkeen_rc=1
+                    _io_restart_failed=true
+                }
             fi
 
             # Удаляем временные файлы
@@ -773,6 +783,9 @@ while [ $# -gt 0 ]; do
 
             smart_clear
             echo
+            if [ "$_io_restart_failed" = "true" ]; then
+                echo -e "  ${red}Внимание${reset}: не удалось перезапустить XKeen после установки"
+            fi
             echo -e "  ${green}Установка XKeen завершена!${reset}"
             echo
             echo -e "  Для использования ядра ${yellow}Xray${reset}"
@@ -922,7 +935,7 @@ while [ $# -gt 0 ]; do
             chmod 700 "$xkeen_cfg" 2>/dev/null
             chmod 600 "$xkeen_config" 2>/dev/null
             choice_cancel_cron_select=true
-            update_cron_geofile_task
+            update_cron_geofile_task || exit 1
             smart_clear
             echo
 
@@ -1215,7 +1228,7 @@ while [ $# -gt 0 ]; do
             echo
             echo -e "  Создание или изменение задачи автообновления баз ${yellow}GeoFile/GeoIPSET${reset}"
             choice_update_cron
-            update_cron_geofile_task
+            update_cron_geofile_task || exit 1
             [ "$choice_geofile_cron_select" = "true" ] && smart_clear
             choice_cron_time
             if install_cron; then
@@ -1251,7 +1264,10 @@ while [ $# -gt 0 ]; do
             echo -e "  Создание файла автозапуска XKeen ${green}выполнено${reset}"
             if [ "$was_running" = "true" ]; then
                 echo -e "  Прокси работал до пересоздания — выполняется ${yellow}перезапуск${reset}"
-                "$initd_file" restart on
+                if ! "$initd_file" restart on; then
+                    echo -e "  ${red}Ошибка${reset}: не удалось перезапустить XKeen после пересоздания файла автозапуска"
+                    xkeen_rc=1
+                fi
             else
                 echo -e "  Если конфигурация настроена, запустите проксирование командой '${yellow}xkeen -start${reset}'"
             fi
@@ -1266,7 +1282,7 @@ while [ $# -gt 0 ]; do
             smart_clear
             echo
             echo -e "  Удаление задачи автообновления баз ${yellow}GeoFile/GeoIPSET${reset}"
-            delete_cron_geofile
+            delete_cron_geofile || exit 1
             logs_delete_cron_geofile_info_console
             echo
             delete_tmp
@@ -1283,7 +1299,10 @@ while [ $# -gt 0 ]; do
             command -v xray >/dev/null 2>&1 || { echo -e "  Xray ${red}не установлен${reset}"; exit 1; }
             echo -e "  Удаление ${yellow}Xray${reset}"
 
-            stop_proxy_if_core_active xray
+            if ! stop_proxy_if_core_active xray; then
+                echo -e "  ${red}Ошибка${reset}: не удалось остановить активный Xray; удаление отменено"
+                exit 1
+            fi
             opkg remove xray_s
             rm -f "$install_dir/xray"
 
@@ -1307,7 +1326,10 @@ while [ $# -gt 0 ]; do
             command -v mihomo >/dev/null 2>&1 || { echo -e "  Mihomo ${red}не установлен${reset}"; exit 1; }
             echo -e "  Удаление ${yellow}Mihomo${reset}"
 
-            stop_proxy_if_core_active mihomo
+            if ! stop_proxy_if_core_active mihomo; then
+                echo -e "  ${red}Ошибка${reset}: не удалось остановить активный Mihomo; удаление отменено"
+                exit 1
+            fi
             opkg remove mihomo_s
             opkg remove yq_s
             rm -f "$install_dir/mihomo" "$install_dir/yq"
@@ -1326,7 +1348,11 @@ while [ $# -gt 0 ]; do
             smart_clear
             echo
             echo -e "  Удаление ${yellow}XKeen${reset}"
-            opkg remove xkeen
+            opkg remove xkeen || exit 1
+            sb_remove_cron || {
+                echo "  Не удалось удалить задачу балансировщика из cron" >&2
+                exit 1
+            }
             echo
             delete_tmp
 
@@ -1393,11 +1419,16 @@ while [ $# -gt 0 ]; do
             choice_for_remove="XKeen полностью со всеми зависимостями"
             choice_remove
 
+            if [ -f "$initd_file" ] && ! "$initd_file" stop >/dev/null 2>&1; then
+                echo -e "  ${red}Ошибка${reset}: не удалось остановить XKeen перед удалением"
+                exit 1
+            fi
+
             info_cron
             smart_clear
             echo
             echo -e "  Удаление задачи автообновления баз ${yellow}GeoFile${reset}"
-            delete_cron_geofile
+            delete_cron_geofile || exit 1
             logs_delete_cron_geofile_info_console
 
             echo
@@ -1439,7 +1470,7 @@ while [ $# -gt 0 ]; do
             echo
             echo -e "  Удаление ${yellow}GeoIPSET${reset}"
 
-            delete_geoipset_key
+            delete_geoipset_key || exit 1
             logs_delete_geoipset_info_console
 
             echo -e "  Удаление GeoIPSET ${green}выполнено${reset}"
@@ -1462,10 +1493,9 @@ while [ $# -gt 0 ]; do
             echo
             echo -e "  ${yellow}Удаление${reset} Xray"
 
-            "$initd_file" stop >/dev/null 2>&1
             opkg remove xray_s
             rm -f "$install_dir/xray"
-            rm -rf "/opt/etc/xray"
+            rm -rf "$(dirname "$xray_conf_dir")"
 
             echo
             echo -e "  Удаление Xray ${green}выполнено${reset}"
@@ -1488,7 +1518,11 @@ while [ $# -gt 0 ]; do
             smart_clear
             echo
             echo -e "  Удаление ${yellow}XKeen${reset}"
-            opkg remove xkeen
+            opkg remove xkeen || exit 1
+            sb_remove_cron || {
+                echo "  Не удалось удалить задачу балансировщика из cron" >&2
+                exit 1
+            }
             echo
             delete_tmp
 
@@ -1554,7 +1588,7 @@ while [ $# -gt 0 ]; do
             register_xkeen_initd
             create_xkeen_cfg
             choice_cancel_cron_select=true
-            update_cron_geofile_task
+            update_cron_geofile_task || exit 1
             smart_clear
             echo
 
@@ -1572,8 +1606,12 @@ while [ $# -gt 0 ]; do
             register_xkeen_status
             logs_register_xkeen_status_info_console
 
+            _reinstall_restart_failed=false
             if is_proxy_running; then
-                "$initd_file" restart on >/dev/null 2>&1
+                "$initd_file" restart on >/dev/null 2>&1 || {
+                    xkeen_rc=1
+                    _reinstall_restart_failed=true
+                }
             fi
 
             fixed_register_packages
@@ -1581,7 +1619,11 @@ while [ $# -gt 0 ]; do
             delete_tmp
 
             echo
-            echo -e "  Переустановка XKeen ${green}выполнена${reset}"
+            if [ "$_reinstall_restart_failed" = "true" ]; then
+                echo -e "  Переустановка XKeen выполнена, но ${red}не удалось перезапустить прокси${reset}"
+            else
+                echo -e "  Переустановка XKeen ${green}выполнена${reset}"
+            fi
             version_xkeen
         ;;
 
@@ -1632,28 +1674,28 @@ while [ $# -gt 0 ]; do
 
         -dgips)    # Удаление GeoIPSET
             smart_clear
-            delete_geoipset
+            delete_geoipset || xkeen_rc=1
         ;;
 
 
         -kb)    # Резервное копирование XKeen
             echo -e "  Создание резервной копии ${yellow}XKeen${reset}"
             manual_backup="on"
-            backup_xkeen
+            backup_xkeen || xkeen_rc=1
         ;;
 
 
         -kbr)    # Восстановление XKeen из резервной копии
             choice_menu "Восстановить XKeen из резервной копии? Текущая установка будет перезаписана" "Да" "Нет" || exit 0
             echo -e "  Восстановление ${yellow}XKeen${reset} из резервной копии"
-            restore_backup_xkeen
+            restore_backup_xkeen || xkeen_rc=1
         ;;
 
 
         -xb)    # Резервное копирование конфигурации Xray
             command -v xray >/dev/null 2>&1 || { echo -e "  ${red}Не обнаружено${reset} ядро проксирования Xray"; exit 1; }
             echo -e "  Создание резервной копии ${yellow}конфигурации Xray${reset}"
-            backup_configs_xray
+            backup_configs_xray || xkeen_rc=1
         ;;
 
 
@@ -1661,14 +1703,14 @@ while [ $# -gt 0 ]; do
             choice_menu "Восстановить конфигурацию Xray из резервной копии? Текущая установка будет перезаписана" "Да" "Нет" || exit 0
             command -v xray >/dev/null 2>&1 || { echo -e "  ${red}Не обнаружено${reset} ядро проксирования Xray"; exit 1; }
             echo -e "  Восстановление ${yellow}конфигурации Xray${reset} из резервной копии"
-            restore_backup_configs_xray
+            restore_backup_configs_xray || xkeen_rc=1
         ;;
 
 
         -mb)    # Резервное копирование конфигурации Mihomo
             command -v mihomo >/dev/null 2>&1 || { echo -e "  ${red}Не обнаружено${reset} ядро проксирования Mihomo"; exit 1; }
             echo -e "  Создание резервной копии ${yellow}конфигурации Mihomo${reset}"
-            backup_configs_mihomo
+            backup_configs_mihomo || xkeen_rc=1
         ;;
 
 
@@ -1676,7 +1718,7 @@ while [ $# -gt 0 ]; do
             choice_menu "Восстановить конфигурацию Mihomo из резервной копии? Текущая установка будет перезаписана" "Да" "Нет" || exit 0
             command -v mihomo >/dev/null 2>&1 || { echo -e "  ${red}Не обнаружено${reset} ядро проксирования Mihomo"; exit 1; }
             echo -e "  Восстановление ${yellow}конфигурации Mihomo${reset} из резервной копии"
-            restore_backup_configs_mihomo
+            restore_backup_configs_mihomo || xkeen_rc=1
         ;;
 
 
@@ -1740,10 +1782,10 @@ while [ $# -gt 0 ]; do
 
         -dscp)    # Состояние DSCP
             smart_clear
-            "$initd_file" dscp
+            "$initd_file" dscp || xkeen_rc=1
             action=$(get_state_arg "$2")
             [ -n "$action" ] && shift
-            change_dscp_proxy "$action"
+            change_dscp_proxy "$action" || xkeen_rc=1
 
         ;;
 
@@ -1752,7 +1794,7 @@ while [ $# -gt 0 ]; do
             action=$(get_state_arg "$2")
             [ -n "$action" ] && shift
             smart_clear
-            change_autostart_xkeen "$action"
+            change_autostart_xkeen "$action" || xkeen_rc=1
             add_chmod_init
         ;;
 
@@ -1761,7 +1803,7 @@ while [ $# -gt 0 ]; do
             action=$(get_state_arg "$2")
             [ -n "$action" ] && shift
             smart_clear
-            change_start_verbose "$action"
+            change_start_verbose "$action" || xkeen_rc=1
             add_chmod_init
         ;;
 
@@ -1770,7 +1812,7 @@ while [ $# -gt 0 ]; do
             action=$(get_state_arg "$2")
             [ -n "$action" ] && shift
             smart_clear
-            change_file_descriptors "$action"
+            change_file_descriptors "$action" || xkeen_rc=1
         ;;
 
 
@@ -1886,7 +1928,7 @@ while [ $# -gt 0 ]; do
         -channel)    # Смена канала обновлений XKeen (Stable/Dev)
             smart_clear
             choice_channel_xkeen
-            change_channel_xkeen
+            change_channel_xkeen || xkeen_rc=1
         ;;
 
 
@@ -1904,7 +1946,7 @@ while [ $# -gt 0 ]; do
             action=$(get_state_arg "$2")
             [ -n "$action" ] && shift
             smart_clear
-            change_ipv6_support "$action"
+            change_ipv6_support "$action" || xkeen_rc=1
         ;;
 
 
@@ -1913,7 +1955,7 @@ while [ $# -gt 0 ]; do
             [ -n "$action" ] && shift
             smart_clear
             [ -n "$action" ] || warn_proxy_dns
-            change_proxy_dns "$action"
+            change_proxy_dns "$action" || xkeen_rc=1
         ;;
 
 
@@ -1921,7 +1963,7 @@ while [ $# -gt 0 ]; do
             action=$(get_state_arg "$2")
             [ -n "$action" ] && shift
             smart_clear
-            change_proxy_router "$action"
+            change_proxy_router "$action" || xkeen_rc=1
         ;;
 
 
@@ -1973,7 +2015,7 @@ while [ $# -gt 0 ]; do
             action=$(get_state_arg "$2")
             [ -n "$action" ] && shift
             smart_clear
-            change_extended_msg "$action"
+            change_extended_msg "$action" || xkeen_rc=1
         ;;
 
 
@@ -1981,7 +2023,7 @@ while [ $# -gt 0 ]; do
             action=$(get_state_arg "$2")
             [ -n "$action" ] && shift
             smart_clear
-            change_backup_xkeen "$action"
+            change_backup_xkeen "$action" || xkeen_rc=1
         ;;
 
 
@@ -1989,7 +2031,7 @@ while [ $# -gt 0 ]; do
             action=$(get_state_arg "$2")
             [ -n "$action" ] && shift
             smart_clear
-            change_aghfix_xkeen "$action"
+            change_aghfix_xkeen "$action" || xkeen_rc=1
         ;;
 
 

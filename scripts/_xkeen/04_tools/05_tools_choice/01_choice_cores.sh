@@ -60,7 +60,7 @@ choice_xray_core() {
     command -v xray >/dev/null 2>&1 || { echo -e "  ${red}Ошибка${reset}: Ядро Xray не установлено. Выполните установку командой ${yellow}xkeen -ux${reset}"; exit 1; }
     if [ -f "$initd_file" ]; then
         if grep -q 'name_client="xray"' "$initd_file"; then
-            echo -e " Смена ядра ${red}не выполнена${reset}. Устройство уже работает на ядре ${yellow}Xray${reset}"
+            echo -e " Смена ядра ${red}не выполнена${reset}. Ядро ${yellow}Xray${reset} уже выбрано"
         elif [ -f "$install_dir/xray" ] && grep -q 'name_client="mihomo"' "$initd_file"; then
             # pidof-гейт намеренно: вызывать $initd_file stop безусловно здесь бессмысленно —
             # proxy_stop() (04_register_init.sh, ветка `if ! proxy_status`) сам содержит
@@ -80,7 +80,7 @@ choice_xray_core() {
                 echo -e "  ${red}Ошибка${reset}: Не удалось подготовить настройки для выбора Xray"
                 return 1
             }
-            sed -i 's/name_client="mihomo"/name_client="xray"/' "$core_tmp" || {
+            sed -i 's/^name_client="mihomo"/name_client="xray"/' "$core_tmp" || {
                 rm -f "$core_tmp"
                 echo -e "  ${red}Ошибка${reset}: Не удалось изменить выбранное ядро на Xray"
                 return 1
@@ -115,7 +115,7 @@ choice_mihomo_core() {
     command -v yq >/dev/null 2>&1 || { echo -e "  ${red}Ошибка${reset}: не установлен парсер конфигурационных файлов Mihomo - ${yellow}Yq${reset}"; exit 1; }
     if [ -f "$initd_file" ]; then
         if grep -q 'name_client="mihomo"' "$initd_file"; then
-            echo -e " Смена ядра ${red}не выполнена${reset}. Устройство уже работает на ядре ${yellow}Mihomo${reset}"
+            echo -e " Смена ядра ${red}не выполнена${reset}. Ядро ${yellow}Mihomo${reset} уже выбрано"
         elif [ -f "$install_dir/mihomo" ] && [ -f "$install_dir/yq" ] && grep -q 'name_client="xray"' "$initd_file"; then
             # pidof-гейт намеренно: вызывать $initd_file stop безусловно здесь бессмысленно —
             # proxy_stop() (04_register_init.sh, ветка `if ! proxy_status`) сам содержит
@@ -135,7 +135,7 @@ choice_mihomo_core() {
                 echo -e "  ${red}Ошибка${reset}: Не удалось подготовить настройки для выбора Mihomo"
                 return 1
             }
-            sed -i 's/name_client="xray"/name_client="mihomo"/' "$core_tmp" || {
+            sed -i 's/^name_client="xray"/name_client="mihomo"/' "$core_tmp" || {
                 rm -f "$core_tmp"
                 echo -e "  ${red}Ошибка${reset}: Не удалось изменить выбранное ядро на Mihomo"
                 return 1

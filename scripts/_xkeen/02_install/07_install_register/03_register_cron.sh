@@ -100,9 +100,11 @@ exit $?'
     # Создание или замена файла, если версия скрипта не соответствует требуемой версии 
     if [ "${script_version}" != "${required_script_version}" ]; then
         tmp_initd_cron="${initd_cron}.tmp.$$"
-        echo -e "${script_content}" > "${tmp_initd_cron}"
-        mv -f "${tmp_initd_cron}" "${initd_cron}" || rm -f "${tmp_initd_cron}"
-        chmod +x "${initd_cron}"
+        if ! echo -e "$script_content" > "$tmp_initd_cron" ||
+           ! chmod +x "$tmp_initd_cron" || ! mv -f "$tmp_initd_cron" "$initd_cron"; then
+            rm -f "$tmp_initd_cron"
+            return 1
+        fi
     fi
 }
 
@@ -114,7 +116,13 @@ exit $?'
 update_cron_geofile_task() {
     if [ -f "$cron_dir/$cron_file" ]; then
         tmp_file="$cron_dir/${cron_file}.tmp.$$"
-        grep -v -E "$install_dir/xkeen[[:space:]]+-(ugi|ugs|ux|uk)([[:space:]]*$|[[:space:]]+[>&#|])" "$cron_dir/$cron_file" > "$tmp_file"
-        mv -f "$tmp_file" "$cron_dir/$cron_file" || rm -f "$tmp_file"
+        if ! awk -v exe="$install_dir/xkeen" '
+            $1 !~ /^#/ && $6 == exe && $7 ~ /^-(ugi|ugs|ux|uk)$/ && (NF == 7 || $8 ~ /^[>&#|]/) { next }
+            { print }
+        ' "$cron_dir/$cron_file" > "$tmp_file"; then
+            rm -f "$tmp_file"
+            return 1
+        fi
+        mv -f "$tmp_file" "$cron_dir/$cron_file" || { rm -f "$tmp_file"; return 1; }
     fi
 }

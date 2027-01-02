@@ -26,24 +26,25 @@ delete_geoipset() {
         esac
     done
 
-    ipset flush geo_exclude 2>/dev/null
-    ipset flush geo_exclude6 2>/dev/null
-    rm -f /tmp/.xkeen/geo_exclude.stamp /tmp/.xkeen/geo_exclude6.stamp 2>/dev/null
-
-    [ -f "$ru_exclude_ipv4" ] && rm -f "$ru_exclude_ipv4" 2>/dev/null
-    [ -f "$ru_exclude_ipv6" ] && rm -f "$ru_exclude_ipv6" 2>/dev/null
-    # [ -d "$ipset_cfg" ] && rm -rf "$ipset_cfg"
-
+    delete_geoipset_key || return 1
     printf "  Списки исключений GeoIPSET ${green}успешно удалены${reset}\n\n"
     return 0
 }
 
 delete_geoipset_key() {
-    ipset flush geo_exclude 2>/dev/null
-    ipset flush geo_exclude6 2>/dev/null
-    rm -f /tmp/.xkeen/geo_exclude.stamp /tmp/.xkeen/geo_exclude6.stamp 2>/dev/null
-
-    [ -f "$ru_exclude_ipv4" ] && rm -f "$ru_exclude_ipv4" 2>/dev/null
-    [ -f "$ru_exclude_ipv6" ] && rm -f "$ru_exclude_ipv6" 2>/dev/null
-    # [ -d "$ipset_cfg" ] && rm -rf "$ipset_cfg"
+    local set_name names rc=0
+    for set_name in geo_exclude geo_exclude6; do
+        if ! ipset flush "$set_name" 2>/dev/null; then
+            # Отсутствующий набор уже очищен.
+            if names=$(ipset list -n 2>/dev/null) &&
+                ! printf '%s\n' "$names" | grep -Fxq "$set_name"; then
+                continue
+            fi
+            echo "  Не удалось очистить ipset $set_name" >&2
+            rc=1
+        fi
+    done
+    rm -f /tmp/.xkeen/geo_exclude.stamp /tmp/.xkeen/geo_exclude6.stamp \
+        "$ru_exclude_ipv4" "$ru_exclude_ipv6" || rc=1
+    return "$rc"
 }

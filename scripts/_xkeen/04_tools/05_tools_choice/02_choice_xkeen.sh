@@ -57,19 +57,21 @@ change_channel_xkeen() {
         else
             echo -e "  ${red}Возникла ошибка${reset} при переключении канала обновлений"
             unset choice_build
+            return 1
         fi
     elif [ "$choice_build" = "Dev" ]; then
-        sed -i 's/xkeen_build="Stable"/xkeen_build="Dev"/' "$xkeen_var_file"
+        sed -i 's/^xkeen_build="[^"]*"/xkeen_build="Dev"/' "$xkeen_var_file"
         if grep -q '^xkeen_build="Dev"$' "$xkeen_var_file"; then
             echo -e "  Канал получения обновлений ${yellow}XKeen${reset} переключен на ${green}ветку разработки${reset}"
         else
             echo -e "  ${red}Возникла ошибка${reset} при переключении канала обновлений"
             unset choice_build
+            return 1
         fi
     fi
     if [ -n "$choice_build" ]; then
         echo
-        echo -e "  Командой ${green}xkeen -uk${reset} вы можете обновить ${yellow}XKeen${reset} до последней версии в выбраной ветке"
+        echo -e "  Командой ${green}xkeen -uk${reset} вы можете обновить ${yellow}XKeen${reset} до последней версии в выбранной ветке"
     fi
 }
 
@@ -128,7 +130,7 @@ change_ipv6_support() {
     fi
 
     if [ -f "$initd_file" ]; then
-        sed -i "s/ipv6_support=\"[a-z]*\"/ipv6_support=\"$desired_state\"/" "$initd_file"
+        sed -i "s/^ipv6_support=\"[a-z]*\"/ipv6_support=\"$desired_state\"/" "$initd_file"
         _ipv6_ndm_ok=true
 
         if [ "$desired_state" = "off" ]; then
@@ -152,9 +154,12 @@ change_ipv6_support() {
         fi
 
         # Перезапуск прокси-клиента, если запущен
+        _ipv6_restart_ok=true
         if pidof xray >/dev/null || pidof mihomo >/dev/null; then
             echo && echo -e "  ${yellow}Выполняется${reset}. Пожалуйста, подождите..."
-            "$initd_file" restart on >/dev/null 2>&1
+            if ! "$initd_file" restart on >/dev/null 2>&1; then
+                _ipv6_restart_ok=false
+            fi
         fi
 
         # Проверка и вывод результата
@@ -176,6 +181,10 @@ change_ipv6_support() {
                 echo -e "  ${red}Ошибка${reset} при включении IPv6"
                 return 1
             fi
+        fi
+        if [ "$_ipv6_restart_ok" != true ]; then
+            echo -e "  ${red}Ошибка${reset} при перезапуске XKeen после изменения IPv6"
+            return 1
         fi
     else
         echo -e "  ${red}Ошибка${reset}: Не найден файл автозапуска ${yellow}S05xkeen${reset}"
@@ -240,8 +249,9 @@ choice_autostart_xkeen() {
     else
         bypass_autostart_msg="yes"
         change_autostart_xkeen
+        _cax_rc=$?
         unset bypass_autostart_msg
-        return 0
+        return "$_cax_rc"
     fi
 }
 
