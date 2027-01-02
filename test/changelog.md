@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2027-01-02 12:30:40 MSK)
+
+Сборка из [`aef5110`](https://github.com/jameszeroX/XKeen/commit/aef5110fffc2883a8176b12b3cdb11330a69d1c5).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/6b36c7f6709cff344ce3b53667d167b7bf5c24f3/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`a1784b0...aef5110`](https://github.com/jameszeroX/XKeen/compare/a1784b0ca8d5f2e156455e1a4218654b1b5d0c05...aef5110fffc2883a8176b12b3cdb11330a69d1c5).
+
+###### Коммиты
+
+- fix(netfilter): avoid false hook failures on deny-mac sync, geo refill destroy, flagged empty set and control routes ([`aef5110`](https://github.com/jameszeroX/XKeen/commit/aef5110fffc2883a8176b12b3cdb11330a69d1c5)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2027-01-02 12:02:15 MSK)
 
 Сборка из [`5ac5f19`](https://github.com/jameszeroX/XKeen/commit/5ac5f19fc64c03b2150ff591c790f645f1516a98).
