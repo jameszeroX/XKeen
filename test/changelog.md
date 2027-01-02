@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2027-01-02 12:02:15 MSK)
+
+Сборка из [`5ac5f19`](https://github.com/jameszeroX/XKeen/commit/5ac5f19fc64c03b2150ff591c790f645f1516a98).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/a1784b0ca8d5f2e156455e1a4218654b1b5d0c05/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`68f7702...5ac5f19`](https://github.com/jameszeroX/XKeen/compare/68f7702a926f4c95a951e67a5a1ab20b21255fb8...5ac5f19fc64c03b2150ff591c790f645f1516a98).
+
+###### Коммиты
+
+- Avoid early exit when verifying ipset contents ([`5ac5f19`](https://github.com/jameszeroX/XKeen/commit/5ac5f19fc64c03b2150ff591c790f645f1516a98)) — jameszeroX
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2027-01-01 16:30:38 MSK)
 
 Сборка из [`9ee13ca`](https://github.com/jameszeroX/XKeen/commit/9ee13caa984bdaf747fb06568aaa3b1fcf5c70e1).
