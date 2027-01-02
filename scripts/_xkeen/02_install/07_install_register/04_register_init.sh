@@ -3675,7 +3675,7 @@ $_xkeen_v4_mangle_rules
         _cur_routes=$(ip -o -"$ip_version" route show table "$table_id" 2>/dev/null) || _cur_routes=""
         _source_routes=$(ip -o -"$ip_version" route show table "$source_table" 2>/dev/null) || return 1
         _cur_routes=$(printf '%s\n' "$_cur_routes" | sed -e 's/\\//g' -e 's/ linkdown//g' -e 's/ dead//g' -e 's/ expires [0-9]*sec//g')
-        _want_routes=$(printf '%s\n' "$_source_routes" | grep -v '^default\|^unreachable\|^blackhole\|^fe80:' | sed -e 's/\\//g' -e 's/ linkdown//g' -e 's/ dead//g' -e 's/ expires [0-9]*sec//g')
+        _want_routes=$(printf '%s\n' "$_source_routes" | grep -vE '^(default|unreachable|blackhole|prohibit|throw|local|broadcast|anycast|multicast|fe80:)' | sed -e 's/\\//g' -e 's/ linkdown//g' -e 's/ dead//g' -e 's/ expires [0-9]*sec//g')
         if [ -n "$_cur_routes" ] && \
            printf '%s\n' "$_cur_routes" | grep -q '^local default dev lo' && \
            [ "$(printf '%s\n' "$_cur_routes" | grep -v '^local default dev lo' | sort)" = \
@@ -3691,7 +3691,10 @@ $_xkeen_v4_mangle_rules
         _cr_rc=0
         while read -r route_line; do
             [ -n "$route_line" ] || continue
-            ip -"$ip_version" route add table "$table_id" $route_line >/dev/null 2>&1 || _cr_rc=1
+            if ! ip -"$ip_version" route add table "$table_id" $route_line >/dev/null 2>&1; then
+                log_router "warn" "configure_route($ip_version): не удалось добавить маршрут в таблицу $table_id: $route_line"
+                _cr_rc=1
+            fi
         done <<ROUTES
 $_want_routes
 ROUTES
@@ -4079,7 +4082,7 @@ USER_POLICIES_EOF
         _rg_entries=$(sed -e 's/\r$//' -e 's/#.*//' -e '/^[[:space:]]*$/d' "$_rg_file")
         [ -n "$_rg_entries" ] || return 0
         _rg_tmp="${_rg_set}_renew_tmp"
-        ipset create "$_rg_set" hash:net family "$_rg_family" -exist 2>/dev/null || return 1
+        ipset list -n "$_rg_set" >/dev/null 2>&1 || ipset create "$_rg_set" hash:net family "$_rg_family" -exist 2>/dev/null || return 1
         ipset create "$_rg_tmp" hash:net family "$_rg_family" -exist 2>/dev/null || return 1
         if ipset flush "$_rg_tmp" 2>/dev/null &&
            printf '%s\n' "$_rg_entries" | awk '{print "add '"$_rg_tmp"' "$1}' | ipset restore -exist &&
@@ -4093,7 +4096,10 @@ USER_POLICIES_EOF
             ipset destroy "$_rg_tmp" 2>/dev/null
             return 1
         fi
-        ipset destroy "$_rg_tmp" 2>/dev/null
+        # После успешного swap сбой очистки временного набора не должен
+        # переводить основное восстановление GeoIPSET в ошибку.
+        ipset destroy "$_rg_tmp" 2>/dev/null || log_router "warn" "Не удалось удалить временный набор $_rg_tmp после восстановления $_rg_set"
+        return 0
     }
 
     # Текущий WAN IPv4 (тот же способ, что get_exclude_ip4 при генерации).
@@ -4184,7 +4190,7 @@ USER_POLICIES_EOF
         if [ "$ip6tables_supported" = "true" ]; then _xkeen_refill_geo_if_empty geo_exclude6 "$ru_exclude_ipv6" inet6 || _nf_rc=1; fi
         _xkeen_save_wan_state
         _xkeen_release_nf_lock
-        _xkeen_sync_deny_mac_ipset || _nf_rc=1
+        _xkeen_sync_deny_mac_ipset || log_router "warn" "Не удалось обновить $name_ipset_deny_mac; повтор при следующем событии NDM"
         exit "$_nf_rc"
     fi
 
@@ -4195,7 +4201,7 @@ USER_POLICIES_EOF
         if [ "$ip6tables_supported" = "true" ]; then _xkeen_refill_geo_if_empty geo_exclude6 "$ru_exclude_ipv6" inet6 || _nf_rc=1; fi
         _xkeen_save_wan_state
         _xkeen_release_nf_lock
-        _xkeen_sync_deny_mac_ipset || _nf_rc=1
+        _xkeen_sync_deny_mac_ipset || log_router "warn" "Не удалось обновить $name_ipset_deny_mac; повтор при следующем событии NDM"
         exit "$_nf_rc"
     fi
 
@@ -4271,7 +4277,7 @@ USER_POLICIES_EOF
         _xkeen_save_wan_state
         _xkeen_release_nf_lock
         _xkeen_flush_udp_conntrack
-        _xkeen_sync_deny_mac_ipset || _nf_rc=1
+        _xkeen_sync_deny_mac_ipset || log_router "warn" "Не удалось обновить $name_ipset_deny_mac; повтор при следующем событии NDM"
         exit "$_nf_rc"
     fi
 
@@ -4344,7 +4350,7 @@ USER_POLICIES_EOF
     _xkeen_save_wan_state
     _xkeen_release_nf_lock
     _xkeen_flush_udp_conntrack
-    _xkeen_sync_deny_mac_ipset || _nf_rc=1
+    _xkeen_sync_deny_mac_ipset || log_router "warn" "Не удалось обновить $name_ipset_deny_mac; повтор при следующем событии NDM"
     exit "$_nf_rc"
 else
     # mkdir-lock с PID: обычный touch-файл залипал навсегда после OOM
