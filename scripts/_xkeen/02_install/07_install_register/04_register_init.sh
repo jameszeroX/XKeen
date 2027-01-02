@@ -364,8 +364,8 @@ _set_coldstart_pid() {
 }
 
 _xkeen_create_ext_ipsets() {
-    ipset create ext_exclude hash:ip family inet -exist
-    ipset create ext_exclude6 hash:ip family inet6 -exist
+    ipset list -n ext_exclude >/dev/null 2>&1 || ipset create ext_exclude hash:ip family inet -exist
+    ipset list -n ext_exclude6 >/dev/null 2>&1 || ipset create ext_exclude6 hash:ip family inet6 -exist
 }
 
 cmd_status() {
@@ -1322,16 +1322,39 @@ load_user_ipset_family() {
     source_file="$4"
     tmp="${set_name}_tmp"
 
-    # Один `ipset restore` вместо create/create/flush/restore/swap/destroy
-    # (6 запусков процесса). swap стоит последним: при ошибке на любом add
-    # restore прерывается до него, основной набор не подменяется (как раньше).
+    # Основной набор создаём вне `ipset restore`: на ipset v7.24 строка
+    # `create <set> hash:net family <fam> -exist` внутри restore падает на
+    # строке 1, если существующий набор был создан с доп. флагами (comment,
+    # counters, timeout), хотя `swap` между hash:net наборами работает.
+    # swap стоит последним: при ошибке на любом add restore прерывается до него.
+    ipset list -n "$set_name" >/dev/null 2>&1 || ipset create "$set_name" hash:net family "$family" -exist 2>/dev/null || :
+    # Не отправляем swap после ошибки чтения (совместимо с POSIX sh / dash / старым BusyBox ash без pipefail).
+    _cleaned=$(sed -e 's/\r$//' -e 's/#.*//' -e '/^[[:space:]]*$/d' "$source_file") || {
+        ipset destroy "$tmp" 2>/dev/null
+        return 1
+    }
+    _adds=""
+    if [ -n "$_cleaned" ]; then
+        _matches=$(printf '%s\n' "$_cleaned" | grep -Eo "$addr_regex")
+        _grep_rc=$?
+        case "$_grep_rc" in
+            0)
+                _adds=$(printf '%s\n' "$_matches" | awk -v s="$tmp" '{print "add "s" "$1}') || {
+                    ipset destroy "$tmp" 2>/dev/null
+                    return 1
+                }
+                ;;
+            1) ;;
+            *)
+                ipset destroy "$tmp" 2>/dev/null
+                return 1
+                ;;
+        esac
+    fi
     if {
-        printf 'create %s hash:net family %s -exist\n' "$set_name" "$family"
         printf 'create %s hash:net family %s -exist\n' "$tmp" "$family"
         printf 'flush %s\n' "$tmp"
-        sed -e 's/\r$//' -e 's/#.*//' -e '/^[[:space:]]*$/d' "$source_file" |
-            grep -Eo "$addr_regex" |
-            awk -v s="$tmp" '{print "add "s" "$1}'
+        [ -n "$_adds" ] && printf '%s\n' "$_adds"
         printf 'swap %s %s\ndestroy %s\n' "$set_name" "$tmp" "$tmp"
     } | ipset restore -exist; then
         :
@@ -1348,8 +1371,8 @@ load_user_ipset() {
         [ "$iptables_supported" = "true" ] && load_user_ipset_family user_exclude inet '([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?' "$file_ip_exclude"
         [ "$ip6tables_supported" = "true" ] && load_user_ipset_family user_exclude6 inet6 '([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}(/[0-9]{1,3})?' "$file_ip_exclude"
     elif [ -f "$file_ip_exclude" ]; then
-        [ "$iptables_supported" = "true" ] && ipset create user_exclude hash:net family inet -exist && ipset flush user_exclude 2>/dev/null
-        [ "$ip6tables_supported" = "true" ] && ipset create user_exclude6 hash:net family inet6 -exist && ipset flush user_exclude6 2>/dev/null
+        [ "$iptables_supported" = "true" ] && { ipset list -n user_exclude >/dev/null 2>&1 || ipset create user_exclude hash:net family inet -exist; } && ipset flush user_exclude 2>/dev/null
+        [ "$ip6tables_supported" = "true" ] && { ipset list -n user_exclude6 >/dev/null 2>&1 || ipset create user_exclude6 hash:net family inet6 -exist; } && ipset flush user_exclude6 2>/dev/null
     fi
 
     # Обработка списка исключений из geo_exclude
@@ -1358,8 +1381,8 @@ load_user_ipset() {
         [ "$ip6tables_supported" = "true" ] && load_user_ipset_family geo_override6 inet6 '([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}(/[0-9]{1,3})?' "$ru_override"
     else
         # Если файла исключений нет или он пуст, гарантируем пустые сеты
-        [ "$iptables_supported" = "true" ] && ipset create geo_override hash:net family inet -exist && ipset flush geo_override 2>/dev/null
-        [ "$ip6tables_supported" = "true" ] && ipset create geo_override6 hash:net family inet6 -exist && ipset flush geo_override6 2>/dev/null
+        [ "$iptables_supported" = "true" ] && { ipset list -n geo_override >/dev/null 2>&1 || ipset create geo_override hash:net family inet -exist; } && ipset flush geo_override 2>/dev/null
+        [ "$ip6tables_supported" = "true" ] && { ipset list -n geo_override6 >/dev/null 2>&1 || ipset create geo_override6 hash:net family inet6 -exist; } && ipset flush geo_override6 2>/dev/null
     fi
 }
 
@@ -3432,7 +3455,7 @@ $_xkeen_v4_mangle_rules
         case " $_xk_sets_done " in
             *" $set_name "*) ;;
             *)
-                ipset create "$set_name" "$set_type" family "$ipset_family" -exist || return
+                ipset list -n "$set_name" >/dev/null 2>&1 || ipset create "$set_name" "$set_type" family "$ipset_family" -exist || return
                 _xk_sets_done="$_xk_sets_done $set_name"
                 ;;
         esac
@@ -3458,8 +3481,8 @@ $_xkeen_v4_mangle_rules
         case " $_xk_sets_done " in
             *" $geo_set "*) ;;
             *)
-                ipset create "$geo_set" hash:net family "$ipset_family" -exist
-                ipset create "$override_set" hash:net family "$ipset_family" -exist
+                ipset list -n "$geo_set" >/dev/null 2>&1 || ipset create "$geo_set" hash:net family "$ipset_family" -exist
+                ipset list -n "$override_set" >/dev/null 2>&1 || ipset create "$override_set" hash:net family "$ipset_family" -exist
                 _xk_sets_done="$_xk_sets_done $geo_set"
                 ;;
         esac
@@ -4202,18 +4225,18 @@ USER_POLICIES_EOF
     _xkeen_ensure_ipsets() {
         command -v ipset >/dev/null 2>&1 || return 0
         if [ "$iptables_supported" = "true" ]; then
-            ipset create ext_exclude hash:ip family inet -exist 2>/dev/null
-            ipset create wan_exclude hash:ip family inet -exist 2>/dev/null
-            ipset create user_exclude hash:net family inet -exist 2>/dev/null
-            ipset create geo_exclude hash:net family inet -exist 2>/dev/null
-            ipset create geo_override hash:net family inet -exist 2>/dev/null
+            ipset list -n ext_exclude >/dev/null 2>&1 || ipset create ext_exclude hash:ip family inet -exist 2>/dev/null
+            ipset list -n wan_exclude >/dev/null 2>&1 || ipset create wan_exclude hash:ip family inet -exist 2>/dev/null
+            ipset list -n user_exclude >/dev/null 2>&1 || ipset create user_exclude hash:net family inet -exist 2>/dev/null
+            ipset list -n geo_exclude >/dev/null 2>&1 || ipset create geo_exclude hash:net family inet -exist 2>/dev/null
+            ipset list -n geo_override >/dev/null 2>&1 || ipset create geo_override hash:net family inet -exist 2>/dev/null
         fi
         if [ "$ip6tables_supported" = "true" ]; then
-            ipset create ext_exclude6 hash:ip family inet6 -exist 2>/dev/null
-            ipset create wan_exclude6 hash:ip family inet6 -exist 2>/dev/null
-            ipset create user_exclude6 hash:net family inet6 -exist 2>/dev/null
-            ipset create geo_exclude6 hash:net family inet6 -exist 2>/dev/null
-            ipset create geo_override6 hash:net family inet6 -exist 2>/dev/null
+            ipset list -n ext_exclude6 >/dev/null 2>&1 || ipset create ext_exclude6 hash:ip family inet6 -exist 2>/dev/null
+            ipset list -n wan_exclude6 >/dev/null 2>&1 || ipset create wan_exclude6 hash:ip family inet6 -exist 2>/dev/null
+            ipset list -n user_exclude6 >/dev/null 2>&1 || ipset create user_exclude6 hash:net family inet6 -exist 2>/dev/null
+            ipset list -n geo_exclude6 >/dev/null 2>&1 || ipset create geo_exclude6 hash:net family inet6 -exist 2>/dev/null
+            ipset list -n geo_override6 >/dev/null 2>&1 || ipset create geo_override6 hash:net family inet6 -exist 2>/dev/null
         fi
     }
 
@@ -4751,7 +4774,7 @@ monitor_fd() {
 load_ipset() {
     # $1 - набор, $2 - файл, $3 - семейство
     # Без файла только гарантируем наличие набора, содержимое не трогаем
-    [ -f "$2" ] || { ipset create "$1" hash:net family "$3" -exist; return; }
+    [ -f "$2" ] || { ipset list -n "$1" >/dev/null 2>&1 || ipset create "$1" hash:net family "$3" -exist; return; }
 
     if [ "$3" = "inet6" ]; then
         addr_regex='([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}(/[0-9]{1,3})?'
