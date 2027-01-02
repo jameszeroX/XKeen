@@ -3,6 +3,7 @@
 set -u
 
 root=${ROOT:-/repo}
+. "$root/scripts/_xkeen/01_info/10_info_cron_lock.sh"
 work=$(mktemp -d) || exit 1
 trap 'command rm -rf "$work"' EXIT INT TERM
 pass=0
@@ -55,6 +56,19 @@ install_cron
 check 'install replaces prior exact -ug command once' "$(awk '$6 == "/opt/sbin/xkeen" && $7 == "-ug" { n++ } END { print n + 0 }' "$cron_file_path")" 1
 check 'install preserves similar commands and comment' "$(grep -Ec 'xkeen -ugi|xkeen -ugs|xkeen-helper -ug|^# keep comment' "$cron_file_path")" 4
 check 'new schedule is published' "$(awk '$1 == 5 && $2 == 0 && $3 == "*" && $4 == "*" && $5 == "*" && $6 == "/opt/sbin/xkeen" && $7 == "-ug" { n++ } END { print n + 0 }' "$cron_file_path")" 1
+
+eval "$(extract sb_install_cron "$root/scripts/_xkeen/04_tools/08_tools_balancer/02_balancer_control.sh")"
+(
+    mv() {
+        if (unset -f mv; sb_install_cron) 2>/dev/null; then exit 1; fi
+        command mv "$@"
+    }
+    install_cron
+)
+check 'writer cannot overwrite a concurrent schedule' "$?" 0
+sb_install_cron
+check 'balancer write can retry after release' "$?" 0
+check 'both jobs survive' "$(awk '$1 !~ /^#/ && $6 == "/opt/sbin/xkeen" && ($7=="-ug" || $7=="-sbtx") { n++ } END { print n+0 }' "$cron_file_path")" 2
 
 printf '\n=== passed: %s, failed: %s ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

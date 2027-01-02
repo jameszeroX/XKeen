@@ -13,6 +13,7 @@ for fn in strip_json_comments jc_set_path validate_xkeen_json_syntax; do
 done
 . /repo/scripts/_xkeen/04_tools/08_tools_balancer/01_balancer_core.sh
 . /repo/scripts/_xkeen/04_tools/08_tools_balancer/02_balancer_control.sh
+. "/repo/scripts/_xkeen/01_info/10_info_cron_lock.sh"
 xkeen_config="$work/xkeen.json"
 sb_pin_file="$work/.sb_pinned"
 sb_pin_clear() { rm -f "$sb_pin_file"; }

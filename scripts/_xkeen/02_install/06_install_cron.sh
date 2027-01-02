@@ -1,5 +1,8 @@
 # Функция для установки задач Cron
 install_cron() {
+    (
+    mkdir -p "$cron_dir" || exit 1
+    _xkeen_cron_lock || exit 1
     local cron_file_path cron_tmp
     cron_entry=
 
@@ -12,7 +15,6 @@ install_cron() {
     if [ -n "$cron_entry" ]; then
         cron_file_path="$cron_dir/$cron_file"
         cron_tmp="${cron_file_path}.tmp.$$"
-        mkdir -p "$cron_dir" || return 1
         if [ -f "$cron_file_path" ]; then
             awk -v exe="$install_dir/xkeen" 'NF < 7 || $6 != exe || $7 != "-ug"' "$cron_file_path" > "$cron_tmp" || {
                 rm -f "$cron_tmp"
@@ -30,4 +32,5 @@ install_cron() {
             return 1
         }
     fi
+    )
 }

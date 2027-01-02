@@ -345,10 +345,12 @@ EOF
 
 # Cron-задача периодического замера. Формат совпадает с install_cron.
 sb_install_cron() {
+    (
+    mkdir -p "$cron_dir" || exit 1
+    _xkeen_cron_lock || exit 1
     local path tmp
     path="$cron_dir/$cron_file"
     tmp="$path.tmp.$$"
-    mkdir -p "$cron_dir" || return 1
     if [ -f "$path" ]; then
         awk -v exe="$install_dir/xkeen" '$1 ~ /^#/ || NF < 7 || $6 != exe || ($7 != "-sbtx" && $7 != "-sbt")' "$path" > "$tmp" || {
             rm -f "$tmp"
@@ -365,6 +367,7 @@ sb_install_cron() {
         rm -f "$tmp"
         return 1
     }
+    )
 }
 
 sb_tick_if_due() {
@@ -382,6 +385,9 @@ sb_tick_if_due() {
 }
 
 sb_remove_cron() {
+    (
+    mkdir -p "$cron_dir" || exit 1
+    _xkeen_cron_lock || exit 1
     local path tmp
     path="$cron_dir/$cron_file"
     [ -f "$path" ] || return 0
@@ -394,6 +400,7 @@ sb_remove_cron() {
         rm -f "$tmp"
         return 1
     }
+    )
 }
 
 sb_cron_installed() {
@@ -437,7 +444,6 @@ sb_enable() {
     sb_write_setting enabled true || return 1
     if ! sb_install_cron; then
         echo -e "  ${red}✗${reset} Не удалось установить расписание балансировки."
-        sb_remove_cron || echo -e "  ${red}✗${reset} Не удалось удалить частично созданную задачу cron."
         sb_write_setting enabled false || echo -e "  ${red}✗${reset} Не удалось отменить настройку балансировки."
         return 1
     fi

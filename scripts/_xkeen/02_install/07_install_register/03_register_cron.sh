@@ -112,9 +112,13 @@ exit $?'
 # и не затрагиваются. Устаревшей считается запись, где после ключа ничего нет
 # либо сразу идёт перенаправление вывода/комментарий/конвейер.
 update_cron_geofile_task() {
+    (
+    mkdir -p "$cron_dir" || exit 1
+    _xkeen_cron_lock || exit 1
     if [ -f "$cron_dir/$cron_file" ]; then
         tmp_file="$cron_dir/${cron_file}.tmp.$$"
-        grep -v -E "$install_dir/xkeen[[:space:]]+-(ugi|ugs|ux|uk)([[:space:]]*$|[[:space:]]+[>&#|])" "$cron_dir/$cron_file" > "$tmp_file"
-        mv -f "$tmp_file" "$cron_dir/$cron_file" || rm -f "$tmp_file"
+        awk -v re="$install_dir/xkeen[[:space:]]+-(ugi|ugs|ux|uk)([[:space:]]*$|[[:space:]]+[>&#|])" '/^[[:space:]]*#/ || $0 !~ re' "$cron_dir/$cron_file" > "$tmp_file" || { rm -f "$tmp_file"; exit 1; }
+        mv -f "$tmp_file" "$cron_dir/$cron_file" || { rm -f "$tmp_file"; exit 1; }
     fi
+    )
 }

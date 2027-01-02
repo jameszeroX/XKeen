@@ -106,8 +106,11 @@ choice_update_cron() {
                     ;;
                 2)
                     if [ "$has_updatable_cron_tasks" = true ]; then
-                        delete_cron_geofile
-                        echo -e "  Автообновление баз GeoFile/GeoIPSET ${green}выключено${reset}"
+                        if delete_cron_geofile; then
+                            echo -e "  Автообновление баз GeoFile/GeoIPSET ${green}выключено${reset}"
+                        else
+                            echo -e "  ${red}Ошибка${reset}: задача cron не обновлена"
+                        fi
                         echo
                     else
                         echo -e "  ${red}Автообновление баз GeoFile/GeoIPSET не включено${reset}. Выберите другой пункт"

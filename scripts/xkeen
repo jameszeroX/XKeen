@@ -507,10 +507,10 @@ while [ $# -gt 0 ]; do
                 auto_window_gap "true"
                 # Настраиваем автоматические обновления
                 choice_update_cron
-                update_cron_geofile_task
+                update_cron_geofile_task || { echo -e "  ${red}Ошибка${reset}: задача cron не обновлена"; xkeen_rc=1; }
                 [ "$choice_geofile_cron_select" = "true" ] && smart_clear
                 choice_cron_time
-                install_cron
+                install_cron || { echo -e "  ${red}Ошибка${reset}: задача cron не обновлена"; xkeen_rc=1; }
                 sleep 2
             fi
 
@@ -922,7 +922,7 @@ while [ $# -gt 0 ]; do
             chmod 700 "$xkeen_cfg" 2>/dev/null
             chmod 600 "$xkeen_config" 2>/dev/null
             choice_cancel_cron_select=true
-            update_cron_geofile_task
+            update_cron_geofile_task || { echo -e "  ${red}Ошибка${reset}: задача cron не обновлена"; xkeen_rc=1; }
             smart_clear
             echo
 
@@ -1215,7 +1215,7 @@ while [ $# -gt 0 ]; do
             echo
             echo -e "  Создание или изменение задачи автообновления баз ${yellow}GeoFile/GeoIPSET${reset}"
             choice_update_cron
-            update_cron_geofile_task
+            update_cron_geofile_task || { echo -e "  ${red}Ошибка${reset}: задача cron не обновлена"; xkeen_rc=1; }
             [ "$choice_geofile_cron_select" = "true" ] && smart_clear
             choice_cron_time
             if install_cron; then
@@ -1266,8 +1266,11 @@ while [ $# -gt 0 ]; do
             smart_clear
             echo
             echo -e "  Удаление задачи автообновления баз ${yellow}GeoFile/GeoIPSET${reset}"
-            delete_cron_geofile
-            logs_delete_cron_geofile_info_console
+            if delete_cron_geofile; then
+                logs_delete_cron_geofile_info_console
+            else
+                echo -e "  ${red}Ошибка${reset}: задача cron не обновлена"; xkeen_rc=1
+            fi
             echo
             delete_tmp
             echo -e "  Удаление задачи автообновления баз GeoFile/GeoIPSET ${green}выполнено${reset}"
@@ -1397,8 +1400,11 @@ while [ $# -gt 0 ]; do
             smart_clear
             echo
             echo -e "  Удаление задачи автообновления баз ${yellow}GeoFile${reset}"
-            delete_cron_geofile
-            logs_delete_cron_geofile_info_console
+            if delete_cron_geofile; then
+                logs_delete_cron_geofile_info_console
+            else
+                echo -e "  ${red}Ошибка${reset}: задача cron не обновлена"; xkeen_rc=1
+            fi
 
             echo
             echo -e "  Удаление задачи автообновления баз GeoFile ${green}выполнено${reset}"
@@ -1554,7 +1560,7 @@ while [ $# -gt 0 ]; do
             register_xkeen_initd
             create_xkeen_cfg
             choice_cancel_cron_select=true
-            update_cron_geofile_task
+            update_cron_geofile_task || { echo -e "  ${red}Ошибка${reset}: задача cron не обновлена"; xkeen_rc=1; }
             smart_clear
             echo
 
