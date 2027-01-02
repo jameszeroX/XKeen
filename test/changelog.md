@@ -1,5 +1,19 @@
 ### Changelog
 
+#### XKeen 2.3 Beta (время сборки: 2027-01-02 13:05:36 MSK)
+
+Сборка из [`c86f408`](https://github.com/jameszeroX/XKeen/commit/c86f408a30e6be1b80cc974a2bf6368f41dd19be).
+
+Скачать: [xkeen.tar.gz](https://github.com/jameszeroX/XKeen/raw/e3993b7c996242daaa0a99616cefebbefb17523e/test/xkeen.tar.gz)
+
+Изменения с прошлой сборки: [`6b36c7f...c86f408`](https://github.com/jameszeroX/XKeen/compare/6b36c7f6709cff344ce3b53667d167b7bf5c24f3...c86f408a30e6be1b80cc974a2bf6368f41dd19be).
+
+###### Коммиты
+
+- fix(netfilter): do not wait for IPv6 default route in policy table during configure_route 6 ([`c86f408`](https://github.com/jameszeroX/XKeen/commit/c86f408a30e6be1b80cc974a2bf6368f41dd19be)) — rangerxxyy
+
+---
+
 #### XKeen 2.3 Beta (время сборки: 2027-01-02 12:30:40 MSK)
 
 Сборка из [`aef5110`](https://github.com/jameszeroX/XKeen/commit/aef5110fffc2883a8176b12b3cdb11330a69d1c5).
