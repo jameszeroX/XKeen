@@ -52,9 +52,30 @@ _xkeen_secure_rundir() {
 # ipset restore читает stdin последним звеном пайпа (сабшелл busybox ash), так
 # что перехваченные строки сохраняем в файл, а не в переменную.
 capture_file="$(mktemp)"
+restore_file="${capture_file}.restore"
 ipset() {
+    if [ "$1" = create ] && [ "$2" = geo_test ]; then
+        : > "$capture_file.created"
+    fi
     if [ "$1" = "restore" ]; then
-        cat > "$capture_file"
+        # Runtime группирует create/flush/add/swap/destroy в одном restore.
+        # Проверяем границы транзакции отдельно от самих адресов.
+        offset=1
+        if [ -f "$capture_file.created" ]; then
+            offset=0
+            rm -f "$capture_file.created"
+        fi
+        cat > "$restore_file"
+        awk -v offset="$offset" '
+            NR == 1 && $1 == "create" {batch=1}
+            NR == 1 && $2=="geo_test" {main=1}
+            NR==1+offset && $1=="create" && $2=="geo_test_tmp" {tmp=1}
+            NR==2+offset && $0=="flush geo_test_tmp" {flush=1}
+            $1=="add" && !swap {print; next}
+            $0=="swap geo_test geo_test_tmp" {swap=NR}
+            $0=="destroy geo_test_tmp" {destroy=NR}
+            END {if(batch && !((main || !offset) && tmp && flush && swap>2+offset && destroy==swap+1 && destroy==NR)) print "INVALID"}
+        ' "$restore_file" > "$capture_file"
     fi
     return 0
 }
@@ -113,9 +134,9 @@ check "load_geoipset и load_ipset совпадают (v6)" "$geoipset_v6" "$ips
 # swap обязан идти после всех add: restore прерывается на первой ошибке, и
 # рабочий набор не подменяется недозаполненным.
 : > "$capture_file"; load_ipset geo_test "$fixture" inet
-check "load_ipset: swap после последнего add" "$(awk '$1 == "add" || $1 == "swap" { last = $0 } END { print last }' "$capture_file")" "swap geo_test geo_test_tmp"
+check "load_ipset: swap после последнего add" "$(awk '$1 == "add" || $1 == "swap" { last = $0 } END { print last }' "$restore_file")" "swap geo_test geo_test_tmp"
 
-rm -f "$capture_file" "$fixture"
+rm -f "$capture_file" "$restore_file" "$fixture"
 rm -rf "$rundir"
 
 printf '\n=== пройдено: %s, провалено: %s ===\n' "$pass" "$fail"

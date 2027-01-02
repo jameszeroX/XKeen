@@ -1344,23 +1344,41 @@ load_user_ipset_family() {
 
 # Функция загрузки пользовательских исключений в ipset
 load_user_ipset() {
+    local failed=0
     if [ -s "$file_ip_exclude" ]; then
-        [ "$iptables_supported" = "true" ] && load_user_ipset_family user_exclude inet '([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?' "$file_ip_exclude"
-        [ "$ip6tables_supported" = "true" ] && load_user_ipset_family user_exclude6 inet6 '([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}(/[0-9]{1,3})?' "$file_ip_exclude"
+        if [ "$iptables_supported" = "true" ]; then
+            load_user_ipset_family user_exclude inet '([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?' "$file_ip_exclude" || failed=1
+        fi
+        if [ "$ip6tables_supported" = "true" ]; then
+            load_user_ipset_family user_exclude6 inet6 '([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}(/[0-9]{1,3})?' "$file_ip_exclude" || failed=1
+        fi
     elif [ -f "$file_ip_exclude" ]; then
-        [ "$iptables_supported" = "true" ] && ipset create user_exclude hash:net family inet -exist && ipset flush user_exclude 2>/dev/null
-        [ "$ip6tables_supported" = "true" ] && ipset create user_exclude6 hash:net family inet6 -exist && ipset flush user_exclude6 2>/dev/null
+        if [ "$iptables_supported" = "true" ]; then
+            ipset create user_exclude hash:net family inet -exist && ipset flush user_exclude 2>/dev/null || failed=1
+        fi
+        if [ "$ip6tables_supported" = "true" ]; then
+            ipset create user_exclude6 hash:net family inet6 -exist && ipset flush user_exclude6 2>/dev/null || failed=1
+        fi
     fi
 
     # Обработка списка исключений из geo_exclude
     if [ -s "$ru_override" ]; then
-        [ "$iptables_supported" = "true" ] && load_user_ipset_family geo_override inet '([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?' "$ru_override"
-        [ "$ip6tables_supported" = "true" ] && load_user_ipset_family geo_override6 inet6 '([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}(/[0-9]{1,3})?' "$ru_override"
+        if [ "$iptables_supported" = "true" ]; then
+            load_user_ipset_family geo_override inet '([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?' "$ru_override" || failed=1
+        fi
+        if [ "$ip6tables_supported" = "true" ]; then
+            load_user_ipset_family geo_override6 inet6 '([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}(/[0-9]{1,3})?' "$ru_override" || failed=1
+        fi
     else
         # Если файла исключений нет или он пуст, гарантируем пустые сеты
-        [ "$iptables_supported" = "true" ] && ipset create geo_override hash:net family inet -exist && ipset flush geo_override 2>/dev/null
-        [ "$ip6tables_supported" = "true" ] && ipset create geo_override6 hash:net family inet6 -exist && ipset flush geo_override6 2>/dev/null
+        if [ "$iptables_supported" = "true" ]; then
+            ipset create geo_override hash:net family inet -exist && ipset flush geo_override 2>/dev/null || failed=1
+        fi
+        if [ "$ip6tables_supported" = "true" ]; then
+            ipset create geo_override6 hash:net family inet6 -exist && ipset flush geo_override6 2>/dev/null || failed=1
+        fi
     fi
+    return "$failed"
 }
 
 # Функция чтения пользовательских портов из файлов
@@ -2511,8 +2529,11 @@ sync_deny_mac_ipset() {
     ipset create "$name_ipset_deny_mac" hash:mac -exist 2>/dev/null || return 1
     _xkeen_deny_tmp="${name_ipset_deny_mac}_tmp_$$"
     ipset create "$_xkeen_deny_tmp" hash:mac -exist 2>/dev/null || return 1
-    ipset flush "$_xkeen_deny_tmp" >/dev/null 2>&1 || return 1
-    _xkeen_hotspot_json=$(curl_api "${url_server}/${url_hotspot}" 2>/dev/null)
+    ipset flush "$_xkeen_deny_tmp" >/dev/null 2>&1 || {
+        ipset destroy "$_xkeen_deny_tmp" 2>/dev/null
+        return 1
+    }
+    _xkeen_hotspot_json=$(curl_api "${url_server}/${url_hotspot}" 2>/dev/null) || _xkeen_hotspot_json=""
     if [ -z "$_xkeen_hotspot_json" ]; then
         # Сбой RCI/curl: не swap'аем пустой tmp поверх живого набора —
         # иначе родительский контроль «Без интернета» снимается до следующего успеха.
@@ -2520,11 +2541,9 @@ sync_deny_mac_ipset() {
         unset _xkeen_deny_tmp _xkeen_hotspot_json
         return 1
     fi
-    if ! printf '%s' "$_xkeen_hotspot_json" | jq -e '
-        if type == "array" then true
-        elif type == "object" and (.host | type) == "array" then true
-        else false
-        end
+    if ! printf '%s' "$_xkeen_hotspot_json" | jq -se '
+        length == 1 and (.[0] | type == "array" or
+            (type == "object" and (has("status") | not) and (.host | type) == "array"))
     ' >/dev/null 2>&1; then
         log_router "warn" "Некорректный ответ hotspot API; $name_ipset_deny_mac оставлен без изменений"
         ipset destroy "$_xkeen_deny_tmp" 2>/dev/null
@@ -2539,8 +2558,7 @@ sync_deny_mac_ipset() {
     }
     _xkeen_deny_commands="${_xkeen_deny_entries}.restore"
     if ! printf '%s' "$_xkeen_hotspot_json" | jq -r '
-        ((.host // . // []) |
-         (if type == "array" then .[] else . end)) |
+        (if type == "array" then . else .host end)[] |
         select((.access // "") == "deny" and (.mac // "") != "") |
         .mac
     ' 2>/dev/null > "$_xkeen_deny_entries"; then
@@ -2937,25 +2955,23 @@ if proxy_status; then
     # чтобы ipset существовал — членство синхронизируется после.
     _xkeen_sync_deny_mac_ipset() {
         [ "${_XKEEN_DENY_MAC_SYNCED:-0}" = "1" ] && return 0
-        command -v ipset >/dev/null 2>&1 || return 0
-        ipset create "$name_ipset_deny_mac" hash:mac -exist 2>/dev/null || return 0
+        command -v ipset >/dev/null 2>&1 || return 1
+        ipset create "$name_ipset_deny_mac" hash:mac -exist 2>/dev/null || return 1
         _tmp="${name_ipset_deny_mac}_tmp_$$"
         ipset create "$_tmp" hash:mac -exist 2>/dev/null || return 1
         if ! ipset flush "$_tmp" >/dev/null 2>&1; then
             ipset destroy "$_tmp" 2>/dev/null
             return 1
         fi
-        _hjson=$(curl_api "${url_server}/${url_hotspot}" 2>/dev/null)
+        _hjson=$(curl_api "${url_server}/${url_hotspot}" 2>/dev/null) || _hjson=""
         if [ -z "$_hjson" ]; then
             # Сбой curl/RCI: не затираем живой deny-MAC пустым набором.
             ipset destroy "$_tmp" 2>/dev/null
-            return 0
+            return 1
         fi
-        if ! printf '%s' "$_hjson" | jq -e '
-            if type == "array" then true
-            elif type == "object" and (has("status") | not) and (.host | type) == "array" then true
-            else false
-            end
+        if ! printf '%s' "$_hjson" | jq -se '
+        length == 1 and (.[0] | type == "array" or
+            (type == "object" and (has("status") | not) and (.host | type) == "array"))
         ' >/dev/null 2>&1; then
             log_router "warn" "Некорректный ответ hotspot API; $name_ipset_deny_mac оставлен без изменений"
             ipset destroy "$_tmp" 2>/dev/null
@@ -2963,8 +2979,7 @@ if proxy_status; then
         fi
 
         _entries=$(printf '%s' "$_hjson" | jq -r '
-            ((.host // . // []) |
-             (if type == "array" then .[] else . end)) |
+            (if type == "array" then . else .host end)[] |
             select((.access // "") == "deny" and (.mac // "") != "") |
             .mac
         ' 2>/dev/null) || {
@@ -4767,7 +4782,7 @@ load_ipset() {
 
     # GeoIPSET не должен заменяться пустым набором. Пустые пользовательские
     # списки обрабатываются отдельно. Проверка нужна только при cache miss.
-    sed 's/#.*//' "$2" | grep -Eq "$addr_regex" || return 1
+    sed -e 's/\r$//' -e 's/#.*//' "$2" | grep -Eq "^${addr_regex}[[:space:]]*$" || return 1
     # Загрузка одним `ipset restore`
     load_user_ipset_family "$1" "$3" "$addr_regex" "$2"
 }
@@ -5267,6 +5282,21 @@ _apply_startup_hook() {
 
 _activate_proxy_rules() {
     _activate_rc=0
+    if [ "$iptables_supported" = "true" ] && [ -f "$ru_exclude_ipv4" ]; then
+        _load_geo_cached geo_exclude "$ru_exclude_ipv4" inet || _activate_rc=1
+    fi
+    if [ "$ip6tables_supported" = "true" ] && [ -f "$ru_exclude_ipv6" ]; then
+        _load_geo_cached geo_exclude6 "$ru_exclude_ipv6" inet6 || _activate_rc=1
+    fi
+    load_user_ipset || _activate_rc=1
+    if [ "$_activate_rc" -ne 0 ] && [ "${keep_killswitch:-off}" = "on" ]; then
+        if [ -n "${_deny_pid:-}" ]; then
+            wait "$_deny_pid" 2>/dev/null || :
+            _deny_pid=""
+        fi
+        echo -e "  ${yellow}XKeen${reset} запущен, но загрузка наборов ipset ${red}не завершена${reset}; Kill-switch удерживается до исправления списков и повторного ${yellow}start${reset}" >&2
+        return 1
+    fi
     if [ "$mode_proxy" != "Other" ] && ! _apply_startup_hook; then
         _activate_rc=1
         log_warning_terminal "Не удалось применить netfilter-хук"
@@ -5274,13 +5304,6 @@ _activate_proxy_rules() {
         wait "$_deny_pid" 2>/dev/null || :
         _deny_pid=""
     fi
-    if [ "$iptables_supported" = "true" ] && [ -f "$ru_exclude_ipv4" ]; then
-        _load_geo_cached geo_exclude "$ru_exclude_ipv4" inet || _activate_rc=1
-    fi
-    if [ "$ip6tables_supported" = "true" ] && [ -f "$ru_exclude_ipv6" ]; then
-        _load_geo_cached geo_exclude6 "$ru_exclude_ipv6" inet6 || _activate_rc=1
-    fi
-    load_user_ipset
     if [ "$_activate_rc" -ne 0 ]; then
         echo -e "  ${yellow}XKeen${reset} запущен, но правила применены ${red}не полностью${reset}; повтор произойдёт по следующему событию netfilter" >&2
         return 1
@@ -5517,6 +5540,7 @@ EOF
 }
 
 proxy_start() {
+    _deny_pid=""
     _acquire_proxy_mutex
     _ps_mutex_rc=$?
     if [ "$_ps_mutex_rc" -eq 1 ]; then
@@ -5534,7 +5558,8 @@ proxy_start() {
         fi
     fi
     if [ "$_ps_mutex_rc" -eq 0 ]; then
-        trap '[ -n "${_deny_pid:-}" ] && wait "$_deny_pid" 2>/dev/null || :; _deny_pid=""; _release_proxy_mutex; trap - INT TERM HUP EXIT' INT TERM HUP EXIT
+        trap 'trap "" INT TERM HUP; _release_proxy_mutex' EXIT
+        trap 'exit 1' INT TERM HUP
     fi
     start_manual="$1"
     if [ "$start_manual" = "on" ] || [ "$start_auto" = "on" ]; then

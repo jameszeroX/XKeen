@@ -2,7 +2,7 @@
 # содержимого (catch HTML-stub и мусор от proxy-error-page).
 _validate_geoipset_v4() {
     _validate_default "$1" "$2" || return 1
-    if ! grep -q "^[0-9]" "$1"; then
+    if ! grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?[[:space:]]*$' "$1"; then
         _last_error="content_v4"
         return 1
     fi
@@ -11,7 +11,7 @@ _validate_geoipset_v4() {
 
 _validate_geoipset_v6() {
     _validate_default "$1" "$2" || return 1
-    if ! grep -q "^[0-9a-fA-F]" "$1"; then
+    if ! grep -Eq '^([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}(/[0-9]{1,3})?[[:space:]]*$' "$1"; then
         _last_error="content_v6"
         return 1
     fi
@@ -122,7 +122,7 @@ load_geoipset() {
     # 04_register_init.sh: kill -0 снимает лок мёртвого держателя, короткое
     # ограниченное ожидание уместно — restore идёт по уже скачанному
     # локальному файлу, в отличие от многоминутной загрузки install/upgrade.
-    local _gi_rundir="" _gi_lockdir="" _gi_lock_owned="" _gi_try=0 _gi_lock_pid
+    local _gi_rundir="" _gi_lockdir="" _gi_lock_owned="" _gi_try=0 _gi_empty_pid=0 _gi_lock_pid
     _gi_rundir=$(_xkeen_secure_rundir)
     if [ -n "$_gi_rundir" ]; then
         _gi_lockdir="$_gi_rundir/geoipset.lock.d"
@@ -133,9 +133,19 @@ load_geoipset() {
                 break
             fi
             _gi_lock_pid=$(cat "$_gi_lockdir/pid" 2>/dev/null)
-            if [ -n "$_gi_lock_pid" ] && ! kill -0 "$_gi_lock_pid" 2>/dev/null; then
-                rm -rf "$_gi_lockdir" 2>/dev/null
-                continue
+            if [ -n "$_gi_lock_pid" ]; then
+                _gi_empty_pid=0
+                if ! kill -0 "$_gi_lock_pid" 2>/dev/null; then
+                    rm -rf "$_gi_lockdir" 2>/dev/null
+                    continue
+                fi
+            else
+                _gi_empty_pid=$((_gi_empty_pid + 1))
+                if [ "$_gi_empty_pid" -ge 5 ]; then
+                    rm -rf "$_gi_lockdir" 2>/dev/null
+                    _gi_empty_pid=0
+                    continue
+                fi
             fi
             _gi_try=$((_gi_try + 1))
             usleep 100000 2>/dev/null || sleep 1
