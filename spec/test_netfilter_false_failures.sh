@@ -189,5 +189,37 @@ check "ks.hold restored when critical hook fails" "$( [ -f "$xkeen_rundir/ks.hol
 bad_sync=$(grep -c '_xkeen_sync_deny_mac_ipset || _nf_rc=1' "$SRC" || true)
 check "no _xkeen_sync_deny_mac_ipset || _nf_rc=1 remains" "$bad_sync" 0
 
+# 7. configure_route 4 deduplicates same (prefix, metric) and keeps different metrics
+: > "$WARN_LOG"
+rm -f "$tmp/t111_dup" "$tmp/r111_dup"
+policy_mark=""; policy_table=""
+ip() {
+    case "$*" in
+        "-4 route show default") echo "default via 192.0.2.1 dev eth0"; return 0 ;;
+        "-o -4 route show table 111") return 2 ;;
+        "-4 route show table 111") cat "$tmp/t111_dup" 2>/dev/null || return 2 ;;
+        "-o -4 route show table main")
+            printf 'default via 192.0.2.1 dev eth0\n192.168.3.0/24 dev br2 metric 1000\n192.168.3.0/24 via 192.168.0.187 dev br0 metric 1000\n192.168.4.0/24 dev br3\n192.168.4.0/24 via 192.168.0.188 dev br0 metric 1000\n'
+            return 0
+            ;;
+        "-4 route flush table 111") return 2 ;;
+        "-4 route add local default dev lo table 111") echo "local default dev lo" > "$tmp/t111_dup"; return 0 ;;
+        "-4 route add table 111 "*)
+            shift 5
+            printf '%s\n' "$*" >> "$tmp/t111_dup"
+            return 0
+            ;;
+        "-4 rule del "*) return 0 ;;
+        "-4 rule add fwmark 0x111 lookup 111") echo "0: from all fwmark 0x111 lookup 111" > "$tmp/r111_dup"; return 0 ;;
+        "-4 rule show") cat "$tmp/r111_dup" 2>/dev/null; return 0 ;;
+    esac
+    return 0
+}
+if configure_route 4; then rc=0; else rc=$?; fi
+check "configure_route 4 dedup succeeds" "$rc" 0
+check "configure_route 4 dedups equal (prefix, metric)" "$(grep -c '^192.168.3.0/24 ' "$tmp/t111_dup")" 1
+check "configure_route 4 keeps first equal-metric route" "$(grep -c '^192.168.3.0/24 dev br2 metric 1000$' "$tmp/t111_dup")" 1
+check "configure_route 4 keeps distinct metrics for same prefix" "$(grep -c '^192.168.4.0/24 ' "$tmp/t111_dup")" 2
+
 printf '\n=== passed: %s, failed: %s ===\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
