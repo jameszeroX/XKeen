@@ -2902,7 +2902,9 @@ if proxy_status; then
     _xkeen_nf_lock="$_xkeen_rundir/netfilter.lock.d"
     _xkeen_lock_owned=""
     _lock_try=0
-    while [ "$_lock_try" -lt 50 ]; do
+    _lock_max=50
+    [ "${_XKEEN_STARTUP:-0}" = "1" ] && _lock_max=300
+    while [ "$_lock_try" -lt "$_lock_max" ]; do
         if mkdir "$_xkeen_nf_lock" 2>/dev/null; then
             _xkeen_lock_owned=1
             printf '%s\n' "$$" > "$_xkeen_nf_lock/pid" || { rm -rf "$_xkeen_nf_lock"; _xkeen_lock_owned=''; exit 1; }
@@ -5258,7 +5260,7 @@ _apply_startup_hook() {
     fi
     [ ! -f "$xkeen_rundir/ks.hold" ] || hold=1
     rm -f "$xkeen_rundir/ks.hold" || return 1
-    if _XKEEN_DENY_MAC_SYNCED="$synced" sh "$file_netfilter_hook"; then
+    if _XKEEN_STARTUP=1 _XKEEN_DENY_MAC_SYNCED="$synced" sh "$file_netfilter_hook"; then
         return 0
     fi
     [ "$hold" -eq 0 ] || printf '%s\n' hold > "$xkeen_rundir/ks.hold"
