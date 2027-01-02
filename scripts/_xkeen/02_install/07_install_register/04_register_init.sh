@@ -4075,7 +4075,7 @@ USER_POLICIES_EOF
         _rg_file="$2"
         _rg_family="$3"
         [ -s "$_rg_file" ] || return 0
-        ipset save "$_rg_set" 2>/dev/null | awk '/^add /{ok=1; exit} END{exit !ok}' && return 0
+        ipset save "$_rg_set" 2>/dev/null | awk '/^add /{ok=1} END{exit !ok}' && return 0
         _rg_entries=$(sed -e 's/\r$//' -e 's/#.*//' -e '/^[[:space:]]*$/d' "$_rg_file")
         [ -n "$_rg_entries" ] || return 0
         _rg_tmp="${_rg_set}_renew_tmp"
@@ -4083,7 +4083,7 @@ USER_POLICIES_EOF
         ipset create "$_rg_tmp" hash:net family "$_rg_family" -exist 2>/dev/null || return 1
         if ipset flush "$_rg_tmp" 2>/dev/null &&
            printf '%s\n' "$_rg_entries" | awk '{print "add '"$_rg_tmp"' "$1}' | ipset restore -exist &&
-           ipset save "$_rg_tmp" 2>/dev/null | awk '/^add /{ok=1; exit} END{exit !ok}'; then
+           ipset save "$_rg_tmp" 2>/dev/null | awk '/^add /{ok=1} END{exit !ok}'; then
             if ! ipset swap "$_rg_set" "$_rg_tmp" 2>/dev/null; then
                 ipset destroy "$_rg_tmp" 2>/dev/null
                 return 1

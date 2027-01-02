@@ -171,7 +171,7 @@ load_geoipset() {
             if sed -e 's/\r$//' -e 's/#.*//' -e '/^[[:space:]]*$/d' "$file" |
                grep -Eo "$addr_regex" |
                awk -v s="$tmp" '{print "add "s" "$1}' | ipset restore -exist &&
-               ipset save "$tmp" 2>/dev/null | awk '/^add /{ok=1; exit} END{exit !ok}'; then
+               ipset save "$tmp" 2>/dev/null | awk '/^add /{ok=1} END{exit !ok}'; then
                 ipset swap "$set" "$tmp" || _gi_rc=1
             else
                 _gi_rc=1
