@@ -3675,7 +3675,7 @@ $_xkeen_v4_mangle_rules
         _cur_routes=$(ip -o -"$ip_version" route show table "$table_id" 2>/dev/null) || _cur_routes=""
         _source_routes=$(ip -o -"$ip_version" route show table "$source_table" 2>/dev/null) || return 1
         _cur_routes=$(printf '%s\n' "$_cur_routes" | sed -e 's/\\//g' -e 's/ linkdown//g' -e 's/ dead//g' -e 's/ expires [0-9]*sec//g')
-        _want_routes=$(printf '%s\n' "$_source_routes" | grep -vE '^(default|unreachable|blackhole|prohibit|throw|local|broadcast|anycast|multicast|fe80:)' | sed -e 's/\\//g' -e 's/ linkdown//g' -e 's/ dead//g' -e 's/ expires [0-9]*sec//g')
+        _want_routes=$(printf '%s\n' "$_source_routes" | grep -vE '^(default|unreachable|blackhole|prohibit|throw|local|broadcast|anycast|multicast|fe80:)' | awk '{m=""; for (i=1; i<NF; i++) if ($i=="metric") m=$(i+1)} !seen[$1 " " m]++' | sed -e 's/\\//g' -e 's/ linkdown//g' -e 's/ dead//g' -e 's/ expires [0-9]*sec//g')
         if [ -n "$_cur_routes" ] && \
            printf '%s\n' "$_cur_routes" | grep -q '^local default dev lo' && \
            [ "$(printf '%s\n' "$_cur_routes" | grep -v '^local default dev lo' | sort)" = \
