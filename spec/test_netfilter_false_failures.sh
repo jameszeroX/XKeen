@@ -132,6 +132,41 @@ check "configure_route 6 fails on real unicast route error" "$rc" 1
 grep -q '2001:db8:1::/64' "$WARN_LOG"; check "configure_route 6 logs failing route line" "$?" 0
 check "configure_route 6 still adds fwmark rule" "$( [ -f "$tmp/r111_6" ] && echo yes || echo no )" "yes"
 
+# 4b. configure_route IPv6 with main default present, but policy table 4096 has no default (diogen repro)
+: > "$WARN_LOG"
+rm -f "$tmp/t111_6p" "$tmp/r111_6p"
+policy_mark="0xffffaaa"
+SLEEP_CALLS=0
+sleep() { SLEEP_CALLS=$((SLEEP_CALLS + 1)); }
+ip() {
+    case "$*" in
+        "-6 rule show")
+            printf '0: from all lookup local\n1150: from all fwmark 0xffffaaa lookup 4096\n'
+            [ -f "$tmp/r111_6p" ] && cat "$tmp/r111_6p"
+            return 0
+            ;;
+        "-6 route show default") echo "default dev nwg1 metric 1024"; return 0 ;;
+        "-o -6 route show table 111") return 2 ;;
+        "-6 route show table 111") cat "$tmp/t111_6p" 2>/dev/null || return 2 ;;
+        "-o -6 route show table 4096")
+            printf '2001:2::c633:6425 dev ezcfg0 metric 256 linkdown pref medium\nfe80::/64 dev br0 metric 256 pref medium\n'
+            return 0
+            ;;
+        "-6 route flush table 111") return 2 ;;
+        "-6 route add local default dev lo table 111") echo "local default dev lo" > "$tmp/t111_6p"; return 0 ;;
+        "-6 route add table 111 2001:2::c633:6425"*) echo "2001:2::c633:6425 dev ezcfg0 metric 256 pref medium" >> "$tmp/t111_6p"; return 0 ;;
+        "-6 rule del "*) return 0 ;;
+        "-6 rule add fwmark 0x111 lookup 111") echo "9: from all fwmark 0x111 lookup 111" > "$tmp/r111_6p"; return 0 ;;
+    esac
+    return 0
+}
+if configure_route 6; then rc=0; else rc=$?; fi
+unset -f sleep
+policy_mark=""
+check "configure_route 6 succeeds when policy table 4096 lacks IPv6 default" "$rc" 0
+check "configure_route 6 does not sleep 4s waiting for IPv6 policy default" "$SLEEP_CALLS" 0
+check "configure_route 6 installs IPv6 fwmark rule" "$( [ -f "$tmp/r111_6p" ] && echo yes || echo no )" "yes"
+
 # 5. _apply_startup_hook: _deny_pid failure passes SYNCED=0; real hook failure restores ks.hold
 xkeen_rundir="$tmp/ks"; mkdir -p "$xkeen_rundir"
 file_netfilter_hook="$tmp/hook.sh"

@@ -3640,15 +3640,15 @@ $_xkeen_v4_mangle_rules
         fi
         source_table="${policy_table:-main}"
 
-        # Проверяем есть ли default маршрут
+        # Проверяем есть ли default маршрут (IPv6 на Keenetic опционален:
+        # отсутствие IPv6 default в таблице политики не должно ждать 4 с и
+        # срывать настройку таблицы TProxy при наличии default в main).
         check_default() {
-            if [ "$ip_version" = "6" ] && ! ip -6 route show default 2>/dev/null | grep -q .; then
-                return 0
-            fi
+            [ "$ip_version" = "6" ] && return 0
             if [ "$source_table" = "main" ]; then
-                ip -"$ip_version" route show default 2>/dev/null | grep -q '^default'
+                ip -4 route show default 2>/dev/null | grep -q '^default'
             else
-                ip -"$ip_version" route show table "$policy_table" 2>/dev/null | grep -E '^default ' | grep -vq 'unreachable'
+                ip -4 route show table "$policy_table" 2>/dev/null | grep -E '^default ' | grep -vq 'unreachable'
             fi
         }
 
